@@ -57,6 +57,10 @@
 [data-theme^="minimal-"] .sidebar nav :is(li,.menu){margin:0;padding:0;gap:0}
 [data-theme^="minimal-"] .sidebar nav .nav-file-directory{display:none}
 [data-theme^="minimal-"] #navigation button:hover{color:var(--ink)}
+/* The scope line keeps its own measure: words sit on the hairline, the chosen one in ink. */
+[data-theme^="minimal-"] #navigation .nav-scope{gap:5px;padding:0 0 7px;border-bottom:1.5px solid transparent}
+[data-theme^="minimal-"] #navigation .nav-scope[aria-selected="true"]{color:var(--ink);font-weight:500;border-bottom-color:var(--ink)}
+[data-theme^="minimal-"] #navigation .nav-scope-last{margin-left:auto;padding:0 4px 6px}
 [data-theme^="minimal-"] #navigation button:is([aria-current="page"],[aria-current="true"],[aria-current="location"],[aria-expanded="true"]){background:transparent;color:var(--ink)}
 [data-theme^="minimal-"] #navigation button:is([aria-current="page"],[aria-current="true"],[aria-current="location"]) strong{font-weight:600}
 [data-theme^="minimal-"] #navigation .step-body strong{font-size:13px;font-weight:400;color:inherit}

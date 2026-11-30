@@ -422,7 +422,7 @@ module DynamicReviews
     add_sources(snapshot) unless snapshot['mode'] == 'uncommitted' || snapshot['working_tree']
     snapshot['files'].each { |file| file['hunks'].each { |hunk| hunk['rows'] = diff_rows(hunk) } }
     # The same for what the revision changed since the one before it (ReviewSeries.since).
-    Array(review.dig('history', 'since', 'files')).each { |file| file['hunks'].each { |hunk| hunk['rows'] = diff_rows(hunk) } }
+    %w[since uncommitted].each { |key| Array(review.dig('history', key, 'files')).each { |file| file['hunks'].each { |hunk| hunk['rows'] = diff_rows(hunk) } } }
     {'snapshot' => snapshot, 'review' => review}
   end
 

@@ -16,12 +16,17 @@
   // What this revision changed since the one before it (ReviewSeries.since): its own diff, read
   // beside the whole change. Its ranges are not the snapshot's, so a comment is found and written
   // there by its line in the file as it is now.
-  const sinceView = review.history?.since?.files?.length ? review.history.since : null;
-  sinceView?.files.forEach(file => file.hunks.forEach(hunk => { hunk.since = true; }));
+  // What a checkout has not committed (ReviewSeries.uncommitted) is such a diff too: its last commit
+  // against the code as it is. Each is read in the walkthrough's order, so a file comes where its step is.
+  const lastView = review.history?.since?.files?.length ? review.history.since : null;
+  const uncommittedView = review.history?.uncommitted?.files?.length ? review.history.uncommitted : null;
+  // The reader view of each such diff: 'since' is the last update, 'uncommitted' what is not committed.
+  const diffView = view => view === 'since' ? lastView : view === 'uncommitted' ? uncommittedView : null;
+  [lastView, uncommittedView].forEach(view => view?.files.forEach(file => file.hunks.forEach(hunk => { hunk.since = true; })));
   const anchoredTo = (comment, hunk, file, side) => hunk.since
     ? side === 'new' && comment.side === 'new' && !!file && hunkFiles.get(comment.hunk) === file
     : [hunk.id, fullAnchor(file)].includes(comment.hunk) && comment.side === side;
-  const views = () => ['overview', 'files', ...(sinceView ? ['since'] : []), ...layers.map(layer => layer.id)];
+  const views = () => ['overview', 'files', ...(lastView ? ['since'] : []), ...(uncommittedView ? ['uncommitted'] : []), ...layers.map(layer => layer.id)];
   const layers = review.groups.flatMap((group, groupIndex) => group.layers.map((layer, layerIndex) => ({...layer, group, id:`g${groupIndex}l${layerIndex}`})));
   const feedback = ReviewTools.overviewFeedback(review);
   const generatedComments = feedback.comments;
@@ -41,8 +46,19 @@
   let focusIndex = 0;
   // Since revision reads like a step in file by file: one file whole, its changes marked, with a pager.
   let sinceIndex = 0;
-  const pagedReading = () => fileReadingActive() || (!!sinceView && state.view === 'since');
-  const readingKey = () => state.view === 'since' ? `since:${sinceIndex}` : focusOrder[focusIndex]?.file;
+  const diffReading = () => !!diffView(state.view);
+  const pagedReading = () => fileReadingActive() || diffReading();
+  const readingKey = () => diffReading() ? `${state.view}:${sinceIndex}` : focusOrder[focusIndex]?.file;
+  // Each diff in the walkthrough's order: by the first place its file is read.
+  const walkOrder = new Map();
+  focusOrder.forEach((entry, index) => { const path = files.get(entry.file)?.path; if (path && !walkOrder.has(path)) walkOrder.set(path, index); });
+  [lastView, uncommittedView].forEach(view => view?.files.sort((a, b) => (walkOrder.get(a.path) ?? 1e9) - (walkOrder.get(b.path) ?? 1e9)));
+  // Which changes the list shows: the whole branch (or pull request), what is not committed, or the
+  // last update. Reading one of those diffs is that scope; elsewhere it is the reader's last choice.
+  const scopeNow = () => state.view === 'since' ? 'last' : state.view === 'uncommitted' ? 'uncommitted'
+    : state.scope === 'uncommitted' && uncommittedView || state.scope === 'last' && lastView ? state.scope : 'branch';
+  const scopeDiff = scope => scope === 'last' ? lastView : scope === 'uncommitted' ? uncommittedView : null;
+  const scopeName = view => view === 'since' ? `Last update, revision ${review.history.revision}` : 'Not committed';
   let selectedChange = null;
   const fullContextCache = new Map();
   const components = layer => ReviewTools.componentGroups(layer.items, files);
@@ -314,13 +330,13 @@
     if (file) markViewed(file, !fileViewed(file));
   }
   // The file being read: the one shown in file-by-file mode, the one scrolled to in a walkthrough step.
-  const readingFile = () => state.view === 'since' ? filesByPath.get(sinceView.files[sinceIndex]?.path) : files.get(fileReadingActive() ? focusOrder[focusIndex]?.file : state.navFile);
+  const readingFile = () => diffReading() ? filesByPath.get(diffView(state.view).files[sinceIndex]?.path) : files.get(fileReadingActive() ? focusOrder[focusIndex]?.file : state.navFile);
   // The next or previous stop in the sidebar, from the top: Overview, All changes, then every file
   // in reading order across the steps, each opened where it is read. onlyFiles: from file to file,
   // never on to Overview or All changes; from there the next is the first file and the previous nothing.
   function stepFile(delta, onlyFiles = false) {
     const OVERVIEW = -2, ALL = -1;
-    if (state.view === 'since') { if (sinceView.files[sinceIndex + delta]) sinceFile(sinceIndex + delta); return; }
+    if (diffReading()) { if (diffView(state.view).files[sinceIndex + delta]) sinceFile(sinceIndex + delta); return; }
     const at = focusOrder.findIndex(entry => entry.layer.id === state.view && entry.file === state.navFile);
     const first = focusOrder.findIndex(entry => entry.layer.id === state.view);
     // On a step with no file reached yet, J opens its first and K the one before it.
@@ -919,13 +935,31 @@
     const keyboardHere = $('navigation').contains?.(document.activeElement); // absent only outside a browser
     const keyboardRow = keyboardHere && document.activeElement.dataset.fileLink;
     const query = $('search').value.trim().toLowerCase();
-    let html = `<ul class="menu"><li><button data-view="overview" aria-current="${state.view === 'overview' ? 'page' : 'false'}"><span class="step-number">${icon('layout-list')}</span><span class="step-body"><strong>Overview</strong><small>Comments & evidence</small></span></button></li><li><button data-view="files" aria-current="${state.view === 'files' ? 'page' : 'false'}"><span class="step-number">${icon('file-diff')}</span><span class="step-body"><strong>All changes</strong><small>Diffs by responsibility · ${files.size} files</small></span></button></li>${sinceView ? `<li><button data-view="since" aria-current="${state.view === 'since' ? 'page' : 'false'}"><span class="step-number">${icon('history')}</span><span class="step-body"><strong>Since the previous revision (${escape(sinceView.revision)})</strong><small>What this revision changed · ${plural(sinceView.files.length, 'file')}</small></span></button>${state.view === 'since' && !query ? `<ul class="nav-files">${sinceView.files.map((file, index) => {
+    let html = `<ul class="menu"><li><button data-view="overview" aria-current="${state.view === 'overview' ? 'page' : 'false'}"><span class="step-number">${icon('layout-list')}</span><span class="step-body"><strong>Overview</strong><small>Comments & evidence</small></span></button></li><li><button data-view="files" aria-current="${state.view === 'files' ? 'page' : 'false'}"><span class="step-number">${icon('file-diff')}</span><span class="step-body"><strong>All changes</strong><small>Diffs by responsibility · ${files.size} files</small></span></button></li></ul>`;
+    // Which changes the list below reads: the whole branch (the pull request's), what is not committed,
+    // or, behind its icon, the last update. The groups stay; each shows only what is in that scope.
+    const scope = query ? 'branch' : scopeNow();
+    const diff = scopeDiff(scope);
+    const diffKey = scope === 'last' ? 'since' : 'uncommitted';
+    if (review.history && !query) {
+      const tab = (key, label, count) => `<button type="button" role="tab" class="nav-scope" data-scope="${key}" aria-selected="${scope === key}">${label}<small>${count}</small></button>`;
+      const lastText = lastView && `Last update · revision ${review.history.revision} · ${plural(lastView.files.length, 'file')}`;
+      html += `<div class="nav-scopes" role="tablist" aria-label="Which changes to read">${tab('branch', review.history.origin_mode === 'pr' ? 'PR' : 'Branch', files.size)}${uncommittedView ? tab('uncommitted', 'Not committed', uncommittedView.files.length) : ''}${lastView ? `<button type="button" role="tab" class="nav-scope nav-scope-last" data-scope="last" aria-selected="${scope === 'last'}" aria-label="${escape(lastText)}" data-tip="${escape(lastText)}">${icon('history')}</button>` : ''}</div>${scope === 'last' ? `<p class="nav-scope-note">${escape(lastText)}</p>` : ''}`;
+    }
+    // A file of that scope's diff: it opens there, with its own diff, and is marked reviewed as in its step.
+    const diffLink = file => {
+      const index = diff.files.indexOf(file);
       const slash = file.path.lastIndexOf('/');
       // A file still in the change is marked reviewed here as in its step; one the revision took out has nothing to mark.
       const current = filesByPath.get(file.path);
       const viewed = current && fileViewed(current);
-      return `<li><button class="nav-file ${viewed ? 'is-viewed' : ''}" data-since-file="${index}" aria-current="${index === sinceIndex ? 'location' : 'false'}" aria-label="${escape(`Open ${file.path}${current ? (viewed ? ', reviewed' : ', not reviewed') : ''}`)}">${current ? `<span class="file-status" aria-hidden="true" title="${viewed ? 'Reviewed. Click to unmark' : 'Mark as reviewed'}">${viewed ? icon('check') : ''}</span>` : ''}<span class="nav-file-label"><span class="nav-file-name">${fileNameParts(file.path.slice(slash + 1))}</span>${slash < 0 ? '' : `<small class="nav-file-directory">${pathFit(file.path.slice(0, slash))}</small>`}</span></button></li>`;
-    }).join('')}</ul>` : ''}</li>` : ''}</ul>`;
+      return `<li><button class="nav-file ${viewed ? 'is-viewed' : ''}" data-diff="${diffKey}" data-since-file="${index}" aria-current="${state.view === diffKey && index === sinceIndex ? 'location' : 'false'}" aria-label="${escape(`Open ${file.path}${current ? (viewed ? ', reviewed' : ', not reviewed') : ''}`)}">${current ? `<span class="file-status" aria-hidden="true" title="${viewed ? 'Reviewed. Click to unmark' : 'Mark as reviewed'}">${viewed ? icon('check') : ''}</span>` : ''}<span class="nav-file-label"><span class="nav-file-name">${fileNameParts(file.path.slice(slash + 1))}</span>${slash < 0 ? '' : `<small class="nav-file-directory">${pathFit(file.path.slice(0, slash))}</small>`}</span></button></li>`;
+    };
+    const diffFiles = layer => {
+      if (!diff) return null;
+      const ordered = ReviewTools.layerFiles(layer, files);
+      return [...ordered.code, ...ordered.tests].map(id => diff.files.find(file => file.path === files.get(id).path)).filter(Boolean);
+    };
     const fileLink = (id, layer) => {
       const file = files.get(id);
       const slash = file.path.lastIndexOf('/');
@@ -964,14 +998,18 @@
     }
     // A theme says whether a group you are not in starts open or folded.
     const groupsStart = getComputedStyle(document.documentElement).getPropertyValue?.('--nav-groups').trim() || 'open';
+    // Reading a file of the scope's diff: the step it is in is where you are.
+    const holdsReading = layer => !!diff && state.view === diffKey && diffFiles(layer).includes(diff.files[sinceIndex]);
+    let shownGroups = 0;
     if (!query) review.groups.forEach(group => {
-      const matching = layers.filter(layer => layer.group === group);
+      const matching = layers.filter(layer => layer.group === group && (!diff || diffFiles(layer).length));
       if (!matching.length) return;
+      shownGroups += 1;
       // A single-step group needs one heading, not the same title twice.
       const startsHere = matching.includes(nextLayer);
       const groupKey = `group:${matching[0].id}`;
       const titled = group.layers.length > 1;
-      const groupOpen = !titled || (navFolds[groupKey] ?? (groupsStart !== 'current' || matching.some(layer => layer.id === state.view)));
+      const groupOpen = !titled || (navFolds[groupKey] ?? (groupsStart !== 'current' || matching.some(layer => layer.id === state.view || holdsReading(layer))));
       html += `<section class="nav-section">${titled ? `<h3 class="nav-group-title"><button type="button" class="nav-group-toggle" data-nav-fold="${groupKey}" aria-expanded="${groupOpen}" aria-controls="nav-steps-${matching[0].id}">${stepTitle(titleWithoutNumber(group.title), matching.every(layer => { const done = progress(layer.items); return done.total && done.viewed === done.total; }))}${startsHere && !groupOpen ? stepNext : ''}</button></h3>` : ''}`;
       if (!groupOpen) { html += `<ul id="nav-steps-${matching[0].id}" hidden></ul></section>`; return; }
       html += `<ul id="nav-steps-${matching[0].id}" class="menu">`;
@@ -980,7 +1018,7 @@
         const completed = progress(layer.items);
         const pairs = components(layer);
         const ordered = ReviewTools.layerFiles(layer, files);
-        const links = ordered.code.map(id => {
+        const links = diff ? diffFiles(layer).map(diffLink).join('') : ordered.code.map(id => {
           const component = pairs.find(pair => pair.items.some(item => item.file === id));
           if (!component) return fileLink(id, layer);
           if (id !== component.items[0].file) return '';
@@ -991,17 +1029,25 @@
             return `<button data-file-link="${item.file}" data-file-layer="${layer.id}" title="${escape(file.path)}" aria-label="${escape(`Open ${file.path}${fileViewed(file) ? ', reviewed' : ', not reviewed'}`)}" aria-current="${current && activeComponentFile(layer, component) === item.file ? 'location' : 'false'}"><span class="file-status ${fileViewed(file) ? 'is-viewed' : ''}" aria-hidden="true" title="${fileViewed(file) ? 'Reviewed. Click to unmark' : 'Mark as reviewed'}">${fileViewed(file) ? icon('check') : ''}</span>${file.path.endsWith('.rb') ? 'Ruby' : 'Template'}</button>`;
           }).join('')}</div></li>`;
         }).join('');
-        const testLinks = ordered.tests.map(id => fileLink(id, layer)).join('');
+        const testLinks = diff ? '' : ordered.tests.map(id => fileLink(id, layer)).join('');
         // Tests are a label that a theme may make a fold: how many, and the reader opens them when they want them.
         const testsOpen = (state.testsOpen || []).includes(layer.id) || ordered.tests.includes(state.navFile);
         const tests = testLinks ? `<li class="nav-tests-label" role="presentation"><button type="button" class="nav-tests-toggle" data-tests-toggle="${layer.id}" aria-expanded="${testsOpen}">Tests <span class="nav-tests-count">${ordered.tests.length}</span></button></li>${testLinks}` : '';
         // Read file by file a step has no page of its own, so its title only folds its files. In the
         // walkthrough the step is a page, and its title opens it.
-        const expanded = navFolds[layer.id] ?? state.view === layer.id;
-        html += `<li><button ${focusMode ? `data-nav-fold="${layer.id}" ` : ''}data-view="${layer.id}" aria-current="${state.view === layer.id ? 'page' : 'false'}" aria-expanded="${expanded}" aria-controls="nav-files-${layer.id}"><span class="step-number">${completed.total && completed.viewed === completed.total ? icon('check') : layers.indexOf(layer) + 1}</span><span class="step-body"><strong>${stepTitle(titleWithoutNumber(group.layers.length === 1 ? group.title : layer.title), completed.total && completed.viewed === completed.total)}${layer === nextLayer && !expanded ? stepNext : ''}</strong><small>${progressText(completed)}${count ? ` · ${count} comments` : ''}</small></span></button>${expanded ? `<ul id="nav-files-${layer.id}" class="nav-files">${links}${tests}</ul>` : `<ul id="nav-files-${layer.id}" hidden></ul>`}</li>`;
+        const expanded = navFolds[layer.id] ?? (state.view === layer.id || holdsReading(layer));
+        html += `<li><button ${focusMode || diff ? `data-nav-fold="${layer.id}" ` : ''}data-view="${layer.id}" aria-current="${state.view === layer.id ? 'page' : 'false'}" aria-expanded="${expanded}" aria-controls="nav-files-${layer.id}"><span class="step-number">${completed.total && completed.viewed === completed.total ? icon('check') : layers.indexOf(layer) + 1}</span><span class="step-body"><strong>${stepTitle(titleWithoutNumber(group.layers.length === 1 ? group.title : layer.title), completed.total && completed.viewed === completed.total)}${layer === nextLayer && !expanded ? stepNext : ''}</strong><small>${progressText(completed)}${count ? ` · ${count} comments` : ''}</small></span></button>${expanded ? `<ul id="nav-files-${layer.id}" class="nav-files">${links}${tests}</ul>` : `<ul id="nav-files-${layer.id}" hidden></ul>`}</li>`;
       });
       html += '</ul></section>';
     });
+    if (diff && !query) {
+      // What the walkthrough does not hold (a file the change no longer has) is read after it.
+      const placed = new Set(layers.flatMap(diffFiles));
+      const rest = diff.files.filter(file => !placed.has(file));
+      if (rest.length) html += `<section class="nav-section"><h3 class="nav-group-title">${rest.every(file => file.state === 'left') ? 'No longer in the change' : 'Outside the walkthrough'}</h3><ul class="nav-files">${rest.map(diffLink).join('')}</ul></section>`;
+      const others = review.groups.length - shownGroups;
+      if (scope === 'last' && others > 0) html += `<p class="nav-scope-note nav-scope-rest">Nothing changed in the other ${others === 1 ? 'group' : `${others} groups`}.</p>`;
+    }
     $('navigation').innerHTML = html;
     // The row that had the keyboard was redrawn: give it back, or to the current row when it is gone.
     const again = keyboardRow && $('navigation').querySelector(`[data-file-link="${keyboardRow}"]`);
@@ -2839,9 +2885,9 @@
     // One sentence says what this revision is: what it changed and whether that is pushed. The
     // whole account of the update is in Review details.
     const revisionAbout = !revision ? '' : revision.revision > 1
-      ? (sinceView ? `${plural(sinceView.files.length, 'file')} changed since the previous revision (${escape(sinceView.revision)})${revision.local ? ', not pushed yet' : ''}` : `${escape(revision.summary)}${revision.local ? ' It shows your checkout, not the pull request as pushed.' : ''}`)
+      ? (lastView ? `${plural(lastView.files.length, 'file')} changed since the previous revision (${escape(lastView.revision)})${revision.local ? ', not pushed yet' : ''}` : `${escape(revision.summary)}${revision.local ? ' It shows your checkout, not the pull request as pushed.' : ''}`)
       : revision.local ? 'Your checkout, not the pull request as pushed' : 'The first review of this change';
-    const revisionLine = !revision ? '' : `<div class="overview-row overview-revision" title="${escape(revision.summary || '')}"><strong>Revision ${revision.revision}</strong><span>${revisionAbout}</span><span class="overview-row-actions">${sinceView ? '<button type="button" data-view="since">See what changed</button>' : ''}<a href="${revision.preview ? '' : '../'}index.html">All revisions</a></span></div>`;
+    const revisionLine = !revision ? '' : `<div class="overview-row overview-revision" title="${escape(revision.summary || '')}"><strong>Revision ${revision.revision}</strong><span>${revisionAbout}</span><span class="overview-row-actions">${lastView ? '<button type="button" data-view="since">See what changed</button>' : ''}<a href="${revision.preview ? '' : '../'}index.html">All revisions</a></span></div>`;
     const failed = unlinkedFlows().filter(({flow}) => flow.result === 'failed');
     // Open comments come first; resolved ones go after them, apart from the work, in their own fold.
     const current = generated.filter(comment => !comment.outdated);
@@ -2874,8 +2920,10 @@
   // file whole, with this revision's changes marked and a pager between them. A comment whose lines
   // it changed is shown under the file with the code it was written on, so the two can be read together.
   function renderSince() {
-    const words = {joined: 'New in the change', left: 'Back as the base has it'};
-    const sides = [`revision ${sinceView.revision}`, `revision ${review.history.revision}`];
+    const sinceView = diffView(state.view);
+    const uncommitted = state.view === 'uncommitted';
+    const words = uncommitted ? {joined: 'New since the commit', left: 'Deleted since the commit'} : {joined: 'New in the change', left: 'Back as the base has it'};
+    const sides = uncommitted ? ['the last commit', 'your checkout'] : [`revision ${sinceView.revision}`, `revision ${review.history.revision}`];
     const count = sinceView.files.length;
     sinceIndex = Math.max(0, Math.min(count - 1, sinceIndex));
     const file = sinceView.files[sinceIndex];
@@ -2883,19 +2931,20 @@
     // Lines outside the changed sections take comments too, by their line in the file as it is now.
     full?.forEach(hunk => { hunk.since = true; });
     const rows = file.hunks.flatMap(hunk => hunk.rows.unified);
-    const gone = comments.filter(comment => comment.outdated?.revision === sinceView.revision && comment.outdated.path === file.path);
+    const gone = uncommitted ? [] : comments.filter(comment => comment.outdated?.revision === sinceView.revision && comment.outdated.path === file.path);
     const code = file.note ? `<p class="muted since-note">${escape(file.note)}</p>` : renderDiffTable(file, full || file.hunks, {}, layout, null, sides);
     const next = sinceView.files[sinceIndex + 1];
     const current = filesByPath.get(file.path);
     const reviewed = current ? `<label class="file-viewed"><input type="checkbox" class="checkbox checkbox-sm checkbox-primary" data-file-viewed="${current.id}" ${fileViewed(current) ? 'checked' : ''}> <span>${viewedLabel(fileViewed(current))}</span></label>` : '';
-    return `<section class="focus-reader since-reader"><header class="focus-file-header"><div class="focus-meta"><span class="focus-group"><span class="crumb-number">${sinceIndex + 1}/${count}</span><span class="crumb-group">Since the previous revision (${escape(sinceView.revision)})</span></span><div class="focus-file-actions" role="group" aria-label="Changed sections"><button class="icon-button" data-change-step="-1" disabled aria-label="Previous changed section" title="Previous changed section">${icon('chevron-left')}</button><span id="change-position">${file.hunks.length} changes</span><button class="icon-button" data-change-step="1" ${file.hunks.length ? '' : 'disabled'} aria-label="Next changed section" title="Next changed section">${icon('chevron-right')}</button><span class="file-actions-rule" aria-hidden="true"></span><button type="button" class="icon-button" data-file-menu="${escape(file.path)}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for this file" title="Options for this file">${icon('ellipsis')}</button></div></div><div class="focus-identity"><div class="current-file"><code data-path-toggle>${ReviewTools.pathParts(file.path)}</code>${words[file.state] ? `<span class="badge neutral">${words[file.state]}</span>` : ''}<span class="badge success">+${rows.filter(line => line.kind === 'add').length}</span><span class="badge blocking">−${rows.filter(line => line.kind === 'del').length}</span></div><div class="focus-progress-actions">${reviewed}<button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''} aria-label="Previous file">${icon('arrow-left')}<span class="focus-step-label"> Previous</span></button><button class="btn btn-sm btn-ghost" data-focus-next aria-label="Next file" ${next ? '' : 'disabled'}><span class="focus-step-label">Next file </span>${icon('arrow-right')}</button><span class="focus-count phone-only">${sinceIndex + 1} of ${count}</span></div></div></header>${!full && !file.note ? '<p class="focus-unavailable">This revision did not save the whole file. Showing only what changed.</p>' : ''}${code}${gone.length ? `<section class="since-outdated"><h3>${plural(gone.length, 'comment')} on lines this revision changed</h3>${gone.map(comment => commentCard(comment, true)).join('')}</section>` : ''}<footer class="focus-end"><span>${next ? `Next: ${escape(next.path)}` : `End of what changed since the previous revision (${escape(sinceView.revision)})`}</span><button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''}>← Previous</button><button class="btn btn-sm btn-primary" data-focus-next ${next ? '' : 'disabled'}>Next file →</button></footer></section>`;
+    return `<section class="focus-reader since-reader"><header class="focus-file-header"><div class="focus-meta"><span class="focus-group"><span class="crumb-number">${sinceIndex + 1}/${count}</span><span class="crumb-group">${escape(scopeName(state.view))}</span></span><div class="focus-file-actions" role="group" aria-label="Changed sections"><button class="icon-button" data-change-step="-1" disabled aria-label="Previous changed section" title="Previous changed section">${icon('chevron-left')}</button><span id="change-position">${file.hunks.length} changes</span><button class="icon-button" data-change-step="1" ${file.hunks.length ? '' : 'disabled'} aria-label="Next changed section" title="Next changed section">${icon('chevron-right')}</button><span class="file-actions-rule" aria-hidden="true"></span><button type="button" class="icon-button" data-file-menu="${escape(file.path)}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for this file" title="Options for this file">${icon('ellipsis')}</button></div></div><div class="focus-identity"><div class="current-file"><code data-path-toggle>${ReviewTools.pathParts(file.path)}</code>${words[file.state] ? `<span class="badge neutral">${words[file.state]}</span>` : ''}<span class="badge success">+${rows.filter(line => line.kind === 'add').length}</span><span class="badge blocking">−${rows.filter(line => line.kind === 'del').length}</span></div><div class="focus-progress-actions">${reviewed}<button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''} aria-label="Previous file">${icon('arrow-left')}<span class="focus-step-label"> Previous</span></button><button class="btn btn-sm btn-ghost" data-focus-next aria-label="Next file" ${next ? '' : 'disabled'}><span class="focus-step-label">Next file </span>${icon('arrow-right')}</button><span class="focus-count phone-only">${sinceIndex + 1} of ${count}</span></div></div></header>${!full && !file.note ? '<p class="focus-unavailable">This revision did not save the whole file. Showing only what changed.</p>' : ''}${code}${gone.length ? `<section class="since-outdated"><h3>${plural(gone.length, 'comment')} on lines this revision changed</h3>${gone.map(comment => commentCard(comment, true)).join('')}</section>` : ''}<footer class="focus-end"><span>${next ? `Next: ${escape(next.path)}` : uncommitted ? 'End of what is not committed' : 'End of the last update'}</span><button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''}>← Previous</button><button class="btn btn-sm btn-primary" data-focus-next ${next ? '' : 'disabled'}>Next file →</button></footer></section>`;
   }
-  function sinceFile(index) {
+  function sinceFile(index, view = diffReading() ? state.view : 'since') {
     document.body.classList.remove('navigation-open'); $('nav-toggle').setAttribute('aria-expanded', 'false');
-    if (state.view !== 'since') history.replaceState(null, '', '#since');
-    state.view = 'since';
+    if (state.view !== view) history.replaceState(null, '', `#${view}`);
+    state.view = view;
+    state.scope = scopeNow();
     state.navFile = null;
-    sinceIndex = Math.max(0, Math.min(sinceView.files.length - 1, index));
+    sinceIndex = Math.max(0, Math.min(diffView(view).files.length - 1, index));
     selectedChange = null;
     clearSelection(); render(); $('content').scrollTo({top:0, behavior:'instant'}); revealFirstChange(); updateChangeNavigation();
   }
@@ -3318,7 +3367,7 @@
     renderNavigation();
     persist();
     const layer = layers.find(layer => layer.id === state.view);
-    $('position').textContent = layer ? `Step ${layers.indexOf(layer) + 1} of ${layers.length}` : state.view === 'files' ? 'All changes' : state.view === 'since' ? `Since the previous revision (${sinceView.revision})` : 'Overview';
+    $('position').textContent = layer ? `Step ${layers.indexOf(layer) + 1} of ${layers.length}` : state.view === 'files' ? 'All changes' : diffReading() ? scopeName(state.view) : 'Overview';
     document.body.dataset.position = $('position').textContent; // for a theme that draws a status line
     $('prev').disabled = !layer;
     $('next').disabled = !!layer && layers.indexOf(layer) === layers.length - 1;
@@ -3329,14 +3378,14 @@
       document.body.dataset.position = $('position').textContent;
       $('prev').disabled = focusIndex === 0; $('next').disabled = focusIndex === focusOrder.length - 1;
     }
-    if (state.view === 'since') {
-      $('prev').disabled = sinceIndex === 0; $('next').disabled = sinceIndex === sinceView.files.length - 1;
+    if (diffReading()) {
+      $('prev').disabled = sinceIndex === 0; $('next').disabled = sinceIndex === diffView(state.view).files.length - 1;
     }
     // Overview and All changes are not in a sequence: there the pager is their name, with no arrows.
     $('prev').hidden = $('next').hidden = !layer && !pagedReading();
     $('prev').setAttribute('aria-label', pagedReading() ? 'Previous file' : 'Previous step');
     $('next').setAttribute('aria-label', pagedReading() ? 'Next file' : 'Next step');
-    $('content').innerHTML = fileReadingActive() ? renderFocus() : layer ? renderStep(layer) : state.view === 'files' ? renderFiles() : state.view === 'since' ? renderSince() : renderOverview();
+    $('content').innerHTML = fileReadingActive() ? renderFocus() : layer ? renderStep(layer) : state.view === 'files' ? renderFiles() : diffReading() ? renderSince() : renderOverview();
     // The Overview has no Your review, nor its icons: for the stylesheets.
     document.body.classList.toggle('on-overview', state.view === 'overview');
     refreshVisualControls();
@@ -3356,7 +3405,9 @@
     clearSelection();
     document.body.classList.remove('navigation-open'); $('nav-toggle').setAttribute('aria-expanded', 'false');
     if (state.view !== view || scroll) state.navFile = null;
+    if (diffView(view) && state.view !== view) sinceIndex = 0;
     state.view = view;
+    state.scope = scopeNow();
     history.replaceState(null, '', `#${view}`);
     render();
     persist();
@@ -3389,7 +3440,7 @@
   }
   function step(delta) {
     if (fileReadingActive()) { focusFile(focusIndex + delta); return; }
-    if (state.view === 'since') { if (sinceView.files[sinceIndex + delta]) sinceFile(sinceIndex + delta); return; }
+    if (diffReading()) { if (diffView(state.view).files[sinceIndex + delta]) sinceFile(sinceIndex + delta); return; }
     const index = layers.findIndex(layer => layer.id === state.view);
     if (index === 0 && delta < 0) return select('overview');
     const target = layers[Math.max(0, Math.min(layers.length - 1, index + delta))];
@@ -3649,13 +3700,28 @@
       navigateFile(layer, activeComponentFile(layer, component));
       return;
     }
+    // Another scope: the list changes; a file being read stays open in it when it is there.
+    const scopeTab = event.target.closest('[data-scope]');
+    if (scopeTab) {
+      const scope = scopeTab.dataset.scope;
+      const reading = state.view !== 'overview' && state.view !== 'files' ? readingFile()?.path : null;
+      state.scope = scope;
+      if (reading && scope === 'branch') {
+        const index = focusOrder.findIndex(entry => files.get(entry.file).path === reading);
+        if (focusMode && index >= 0) focusFile(index); else select('overview');
+      } else if (reading && scopeDiff(scope)) {
+        const index = scopeDiff(scope).files.findIndex(file => file.path === reading);
+        sinceFile(Math.max(0, index), scope === 'last' ? 'since' : 'uncommitted');
+      } else { renderNavigation(); persist(); }
+      return;
+    }
     const sinceLink = event.target.closest('[data-since-file]');
     if (sinceLink && event.target.closest('.file-status')) {
-      const file = filesByPath.get(sinceView.files[Number(sinceLink.dataset.sinceFile)].path);
+      const file = filesByPath.get(diffView(sinceLink.dataset.diff).files[Number(sinceLink.dataset.sinceFile)].path);
       markViewed(file, !fileViewed(file));
       return;
     }
-    if (sinceLink) { sinceFile(Number(sinceLink.dataset.sinceFile)); return; }
+    if (sinceLink) { sinceFile(Number(sinceLink.dataset.sinceFile), sinceLink.dataset.diff); return; }
     const fold = event.target.closest('#navigation [data-nav-fold]');
     if (fold) {
       const keyboard = fold.matches?.(':focus-visible');
@@ -4318,7 +4384,7 @@
         run: () => { if (!viewed) markViewed(reading, true); if (next >= 0) focusFile(next); else select('overview'); }};
     }
     if (layers.some(layer => layer.id === state.view)) return {meta: $('position').textContent, label: 'Next step', run: () => $('next').click()};
-    if (state.view === 'since') return {meta: '', label: '', run: null};
+    if (diffReading()) return {meta: '', label: '', run: null};
     const next = otherUnviewed(-1);
     if (next >= 0) return {meta: '', label: state.viewedFiles.length ? 'Continue reading' : 'Start reading', run: () => (focusMode ? focusFile(next) : select(focusOrder[next].layer.id))};
     if (finishGitHub) return {meta: '', ...finishGitHub};
@@ -4456,7 +4522,8 @@
       document.getElementById('qa-panel') && {label: 'Record the app yourself', run: () => { select('overview'); document.body.classList.add('qa-recorder-shown'); requestAnimationFrame(() => document.getElementById('qa-panel')?.scrollIntoView({block: 'center'})); }},
       document.querySelector('#dcr-try [data-open-previews]') && {label: 'Open previews of the changed templates', run: () => openStage()},
       document.querySelector('.risk-redo') && {label: 'Rank the risky files again', run: () => { select('overview'); document.querySelector('.risk-redo')?.click(); }},
-      sinceView && state.view !== 'since' && {label: `See what changed since the previous revision (${sinceView.revision})`, run: () => select('since')},
+      lastView && state.view !== 'since' && {label: `See what the last update changed (revision ${review.history.revision})`, run: () => select('since')},
+      uncommittedView && state.view !== 'uncommitted' && {label: 'See what is not committed', run: () => select('uncommitted')},
       review.history && {label: 'All revisions of this review', run: () => { location.href = `${review.history.preview ? '' : '../'}index.html`; }},
       update && !update.hidden && !update.disabled && {label: update.textContent.trim() === 'Update' ? 'Update the review to the code as it is' : update.textContent.trim(), run: () => update.click()},
       ...[...(revisions?.options || [])].filter(option => !option.selected).map(option => ({label: `Open ${option.textContent.trim()}`, run: () => { revisions.value = option.value; revisions.onchange({target: revisions}); }})),

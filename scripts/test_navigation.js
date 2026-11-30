@@ -418,16 +418,21 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   assert(!page.includes('CHANGED RANGE') && !page.includes('owner_new'), 'Since revision shows one file, without range headings');
   assert.match(page, /data-file-viewed="f2"/, 'A file in Since revision can be marked reviewed where it is read');
   assert.match(get('navigation').innerHTML, /data-since-file="0" aria-current="location"/);
+  // Its files sit in their steps, as the walkthrough has them; one the walkthrough does not hold comes after.
+  const list = get('navigation').innerHTML;
+  assert.match(list, /data-scope="last" aria-selected="true"/, 'Reading the last update does not show it chosen');
+  assert(list.indexOf('Assign messages') < list.indexOf('app/models/message.rb'.split('/').pop().split('.')[0]) && list.indexOf('Outside the walkthrough') < list.indexOf('owner'), 'The last update is not read in its steps');
   reader.step(1);
   page = get('content').innerHTML;
   assert(page.includes('owner_new') && !page.includes('untouched_top'), 'Next file moves to the next file this revision changed');
   assert.match(get('navigation').innerHTML, /data-since-file="1" aria-current="location"/);
   // The file is marked reviewed from here, the same mark its step shows; a file no longer in the change has none.
   assert(!page.includes('data-file-viewed='), 'A file outside the change has nothing to mark');
-  const mark = {dataset:{sinceFile:'0'}};
+  const mark = {dataset:{sinceFile:'0', diff:'since'}};
   get('navigation').parentElement = node('sidebar');
   Promise.resolve(listeners.click.slice(clicksBefore).find(listener => String(listener).includes('data-since-file'))({target:{closest:selector => selector === '[data-since-file]' ? mark : selector === '.file-status' ? {} : null}})).then(() => {
-    assert.match(get('navigation').innerHTML, /class="nav-file is-viewed" data-since-file="0"/, 'The sidebar mark beside a Since revision file marks it reviewed');
+    reader.step(-1); // back on its file, its step is open with it
+    assert.match(get('navigation').innerHTML, /class="nav-file is-viewed" data-diff="since" data-since-file="0"/, 'The sidebar mark beside a Since revision file marks it reviewed');
     console.log('PASS since revision reads one whole file at a time, with its files in the sidebar to mark reviewed');
   });
 }

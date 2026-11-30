@@ -403,6 +403,31 @@ module ReviewSeries
     {'revision' => number, 'files' => files}
   end
 
+  # What a checkout's revision has not committed: each file of the change as its last commit has
+  # it, against the file as the revision captured it. Only for a revision taken from the working
+  # tree; read from Git objects, so it holds whenever the page is written. Returns
+  # {'commit' => the last commit, 'files' => [...]}, shaped like `since`, or nil.
+  def uncommitted(snapshot)
+    return unless snapshot['working_tree'] && snapshot['head']
+    root, head = snapshot['repo'], snapshot['head']
+    files = snapshot['files'].filter_map do |file|
+      now = file.dig('source', 'new')
+      entry = DynamicReviews.git(root, 'ls-tree', head, '--', file['path']).split
+      committed = entry.empty? ? '' : (entry[1] == 'blob' && DynamicReviews.text(DynamicReviews.git(root, 'cat-file', 'blob', entry[2])))
+      next({'path' => file['path'], 'state' => 'changed', 'note' => 'Changed, but its text was not captured.', 'hunks' => []}) unless now && committed
+      next if committed == now
+      state = entry.empty? ? 'joined' : file['patch'].to_s.match?(/^deleted file mode/) ? 'left' : 'changed'
+      {'path' => file['path'], 'state' => state, 'patch' => text_diff(committed, now), 'source' => {'old' => committed, 'new' => now}}
+    rescue ArgumentError
+      nil
+    end
+    files.each_with_index do |file, index|
+      file['id'] = "u#{index + 1}"
+      file['hunks'] = DynamicReviews.hunks(file['patch'], file['id']) if file['patch']
+    end
+    {'commit' => head, 'files' => files}
+  end
+
   # A unified diff of two texts, from its first range on.
   def text_diff(before, after)
     Dir.mktmpdir('dcr-since-') do |dir|
@@ -1024,6 +1049,7 @@ module ReviewSeries
     comparison = review['comparison']
     comparison = review['comparison'] = DCR::Page.pr_names(comparison) if comparison.is_a?(Hash)
     review['comparison'] = comparison.merge('base' => snapshot['base'], 'head' => snapshot['head']) if comparison.is_a?(Hash) && !comparison.key?('base') && !comparison.key?('head')
+    increment = increment.merge('uncommitted' => uncommitted(snapshot)).compact
     review['history'] = increment.merge('series' => history['name'], 'revision' => entry['number'], 'save' => Array(entry['saves']).length, 'entries' => history['revisions'], 'origin_mode' => history['origin_mode'], 'branch' => history['branch'])
     html = DynamicReviews.review_html(snapshot, review)
     # The revision's page is durable first; the manifest is the commit point.
@@ -1045,6 +1071,9 @@ module ReviewSeries
       review['history']['origin_mode'] = history['origin_mode']
       review['history']['branch'] = history['branch']
       review['history']['entries'] = history['revisions']
+      # A revision saved before pages showed what is not committed shows it too: it is read from Git.
+      review['history']['uncommitted'] ||= uncommitted(payload.fetch('snapshot'))
+      review['history'].compact!
       html = DynamicReviews.review_html(payload.fetch('snapshot'), review)
       atomic_write(File.join(path, format('revision-%03d.html', entry['number'])), html)
       atomic_write(File.join(path, 'current.html'), html) if entry == history['revisions'].last

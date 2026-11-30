@@ -41,7 +41,7 @@ files that open offline.
   record a clip, or press Start QA review and the agent records the flows behind its comments.
 - **On your other devices**, with Tailscale: open the same live review from your phone or a laptop in
   a remote session. See [Open reviews from your other devices](#open-reviews-from-your-other-devices).
-- **Since the last revision.** After an update the page opens on only what changed since the previous revision, with the comments that change outdated; the whole change is one click away.
+- **Branch, Not committed, Last update.** The list reads the whole change (the pull request's, on a pull request), what a checkout has not committed yet, or, behind the clock icon, only what the last update changed, with the comments it outdated. Each keeps the walkthrough's groups and steps, showing only their files in it. After an update the page opens on Last update.
 - **Fix this, Apply this, Answer.** A comment your agent wrote leads with what you would do about it: fix an issue, apply a suggestion, answer a question (and have the agent act on your answer). The agent changes the code in your checkout, and the next revision shows that change alone: a review of a pull request goes on to follow your checkout, and one behind your code is updated first, without asking. Then it says what it did, and your adversaries check it on their own.
 - **History.** Each change to the code saves a revision; a follow-up review reuses the explanations of code that did
   not change.

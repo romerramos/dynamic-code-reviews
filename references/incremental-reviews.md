@@ -63,7 +63,9 @@ still sees a dependency that changed. That `prepare` lists every unreviewed rang
 `ranges_to_inspect`. After every update the agent runs it and publishes an increment that
 explains those ranges and rethinks the walkthrough for the new code: each new file goes into the
 step it belongs to, a new step or a new group, a file whose role changed moves, and `group_order`
-reorders groups when the reading order changed. `publish` refuses an update that leaves files in
+reorders groups when the reading order changed. Plan the groups for the change as it is now, not
+the first review's: new work that is its own outcome gets its own group, and groups are split, merged,
+renamed or reordered when the change has outgrown them. Progress follows files, so regrouping keeps it. `publish` refuses an update that leaves files in
 "Added since the review", and saves into the same revision. Changed files have already lost their
 viewed mark, so their steps read as not done again. A pull request's series is updated from GitHub (`dcr sync --pull-request`, or Update in the
 page): the head as pushed now is fetched and becomes the next revision. It is updated from the

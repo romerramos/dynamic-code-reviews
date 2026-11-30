@@ -683,6 +683,10 @@ module SeriesChecks
           # The page shows each file whole, so both texts travel with the diff.
           sample = since['files'].find { |file| file['path'] == 'sample.rb' }
           assert(sample['source']['new'] == File.read(File.join(root, 'sample.rb')) && sample['source']['old'].include?("    2\n"), 'The since view cannot show the file whole: its texts were not saved')
+          # Nothing is committed yet, so what is not committed is the whole change, against the last commit.
+          uncommitted = review['history']['uncommitted']
+          assert(uncommitted['commit'] == saved['snapshot']['head'] && uncommitted['files'].map { |file| file.values_at('path', 'state') } == [%w[extra.rb joined], %w[sample.rb changed]], "What is not committed is not the checkout against its last commit: #{uncommitted['files'].map { |file| file['path'] }}")
+          assert(uncommitted['files'].last['source']['new'] == File.read(File.join(root, 'sample.rb')) && uncommitted['files'].last['hunks'].first['rows'], 'What is not committed cannot be read whole')
           note = review['comments'].find { |comment| comment['id'] == 'value-note' }
           assert(note['general'] && !note.key?('hunk') && note['outdated'] == {'side' => 'new', 'start' => 3, 'end' => 3, 'path' => 'sample.rb', 'lines' => ['    2'], 'revision' => 1}, 'A comment on a changed line was not kept as outdated')
           assert(review['unreviewed'] == %w[f2h1 f1h1] && review['groups'].last['id'] == 'updates', 'New code was not placed unexplained')
