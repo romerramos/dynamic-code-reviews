@@ -110,6 +110,10 @@ console.log('PASS component pairs respect directory and layer boundaries without
   assert.match(local, /<b>ENG-7<\/b><i aria-hidden="true">·<\/i>Uncommitted changes<i aria-hidden="true">·<\/i><span class="where-branches"><span class="where-branch">feat\/ENG-7\/charges<\/span><\/span><\/p>/);
   assert.doesNotMatch(local, /slice|HEAD \(/, "uncommitted changes name the checkout's branch once, never supplied labels");
   console.log('PASS uncommitted changes name the issue, the checkout and its branch once');
+  const checkout = tools.whereLine({mode:'series', working_tree:true, base:'b1', head:'c1', branch:'feat/ENG-7/charges'}, {comparison:{base:'b1', head:'c1', base_label:'main (b1, with ENG-5 merged)', head_label:'Slice 1 committed (c1) + slice 2 staged'}, stage:{part:'Slice 2 of 3: the breakdown panel'}, history:{revision:6}});
+  assert.match(checkout, /<b>ENG-7<\/b><i aria-hidden="true">·<\/i>Your checkout<i aria-hidden="true">·<\/i>Revision 6<i aria-hidden="true">·<\/i>Slice 2 of 3<\/p>/);
+  assert.match(checkout, /title="[^"]*Slice 2 of 3: the breakdown panel[^"]*compared with main \(b1, with ENG-5 merged\)"/, 'the whole part and the comparison stay in the tooltip');
+  console.log('PASS the checkout says its issue, revision and part of the plan, not the labels of its two ends');
 }
 assert.equal(tools.category('app/views/rentals/show.html.erb'), 'Design / UI');
 assert.equal(tools.category('app/assets/stylesheets/rentals.scss'), 'Design / UI');

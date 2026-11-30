@@ -477,12 +477,15 @@ globalThis.ReviewTools = (() => {
     // whatever labels were supplied.
     const uncommitted = snapshot.mode === 'uncommitted';
     const labels = uncommitted ? {} : comparisonLabels(snapshot, review) || {};
-    const head = (uncommitted ? review.history?.branch : labels.head_label) || snapshot.branch || '';
+    const local = uncommitted || !!snapshot.working_tree || !!review.history?.local;
+    // The checkout is named by its place: the supplied labels for its two ends ("Slice 1 committed
+    // (cc04fa0) + slice 2 staged") are the tooltip's, and its branch only gives the issue.
+    const checkout = local && !uncommitted;
+    const head = (local ? review.history?.branch : labels.head_label) || snapshot.branch || '';
     const issue = (String(head).match(/(?:^|[\/_-])([A-Za-z]{2,10}-\d{1,6})(?=$|[\/_-])/) || [])[1]?.toUpperCase() || null;
-    const local = snapshot.mode === 'uncommitted' || !!snapshot.working_tree || !!review.history?.local;
     // A pull request's review of what was pushed needs no word for it: PR #n says so.
     const place = snapshot.paths ? 'Critical code' : snapshot.mode === 'uncommitted' ? 'Uncommitted changes' : local ? 'Your checkout' : prReview(snapshot, review) ? null : snapshot.mode === 'commit' ? 'One commit' : 'Your branch';
-    return {issue, pr: labels.pr_number || null, place, head: head || null, base: labels.base_label || null};
+    return {issue, pr: labels.pr_number || null, place, head: !checkout && head || null, base: !checkout && labels.base_label || null};
   }
   // What kind of review this is, for the line's tooltip: work in progress without a pull request,
   // a pull request checked against what it takes on, or fixes after review (review.stage.after_review),
@@ -528,10 +531,13 @@ globalThis.ReviewTools = (() => {
     const dot = '<i aria-hidden="true">·</i>';
     const number = at.pr && `PR #${escapeHTML(at.pr)}`;
     const revision = review.history?.revision > 1 && `Revision ${escapeHTML(review.history.revision)}`;
+    // The part of the plan, as far as its colon ("Slice 2 of 3"): the whole is the tooltip's.
+    const stage = stageText(snapshot, review, at.issue);
+    const part = stage && typeof review.stage?.part === 'string' && escapeHTML(review.stage.part.split(':')[0].trim());
     const parts = pr && number
-      ? [issue, link(pr, 'Open the pull request on GitHub', [number, branches('&nbsp;→&nbsp;')].filter(Boolean).join('<i aria-hidden="true">&nbsp;·&nbsp;</i>'), 'where-pr'), at.place && escapeHTML(at.place), revision]
-      : [issue, number, at.place && escapeHTML(at.place), revision, branches() || (at.head && `<span class="where-branches"><span class="where-branch">${escapeHTML(at.head)}</span></span>`)];
-    const about = [stageText(snapshot, review, at.issue), comparisonText(snapshot, review)].filter(Boolean).join('\n\n');
+      ? [issue, link(pr, 'Open the pull request on GitHub', [number, branches('&nbsp;→&nbsp;')].filter(Boolean).join('<i aria-hidden="true">&nbsp;·&nbsp;</i>'), 'where-pr'), at.place && escapeHTML(at.place), revision, part]
+      : [issue, number, at.place && escapeHTML(at.place), revision, part, branches() || (at.head && `<span class="where-branches"><span class="where-branch">${escapeHTML(at.head)}</span></span>`)];
+    const about = [stage, comparisonText(snapshot, review)].filter(Boolean).join('\n\n');
     return `<p class="overview-where" title="${escapeHTML(about)}">${parts.filter(Boolean).join(dot)}</p>`;
   }
   function flowOwner(flow) { return flow.comment_id || (flow.assets || []).find(asset => asset.comment_id)?.comment_id; }
