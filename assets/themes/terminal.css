@@ -207,6 +207,11 @@
 [data-theme^="terminal-"] .sidebar nav button:not(.nav-file){padding:6px 1ch}
 [data-theme^="terminal-"] .step-number{border:0;background:transparent;color:var(--muted);width:3ch;flex-basis:3ch;justify-content:start}
 [data-theme^="terminal-"] .sidebar nav button:hover{background:var(--terminal-hover);color:var(--ink)}
+/* The scope line in Terminal's own way: the chosen scope lit like the line being read, no underline. */
+[data-theme^="terminal-"] .sidebar nav .nav-scopes{align-items:center;gap:1ch;padding-bottom:6px}
+[data-theme^="terminal-"] .sidebar nav .nav-scope{padding:3px 1ch;gap:1ch}
+[data-theme^="terminal-"] .sidebar nav .nav-scope[aria-selected="true"]{background:var(--terminal-hover);color:var(--ink);font-weight:700}
+[data-theme^="terminal-"] .sidebar nav .nav-scope-last{margin-left:auto}
 [data-theme^="terminal-"] .sidebar nav .menu>li>button[data-view][aria-current="page"],[data-theme^="terminal-"] .sidebar nav .menu>li>button[data-view][aria-current="page"]:hover{background:var(--terminal-fill);color:var(--terminal-on-fill)}
 [data-theme^="terminal-"] .sidebar nav .menu>li>button[data-view][aria-current="page"] *{color:inherit}
 [data-theme^="terminal-"] .sidebar nav .menu>li>button[data-view][aria-current="page"] .step-number{background:transparent;box-shadow:none;border:0;font-weight:700}
