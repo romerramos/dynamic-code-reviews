@@ -2993,7 +2993,11 @@
   // A step ends with how much of it is reviewed and the way on: back, and the next step by its name.
   const stepEnd = (layer, index) => {
     const next = layers.slice(index + 1).find(inScope);
-    return `<footer class="step-end"><span class="step-progress">${progressText(progress(layer.items))} in this step</span><button class="btn btn-sm btn-ghost" data-step-by="-1">← ${index === 0 ? 'Overview' : 'Previous step'}</button>${next ? `<button class="btn btn-sm btn-primary" data-step-by="1">Next step: ${escape(next.title)} →</button>` : ''}</footer>`;
+    // The buttons say where they go in a word; the step's title is in their tip.
+    const previous = layers.slice(0, index).reverse().find(inScope);
+    const back = index === 0 ? (embedded ? '' : `<button class="btn btn-sm btn-ghost" data-step-by="-1">← Overview</button>`)
+      : `<button class="btn btn-sm btn-ghost" data-step-by="-1"${previous ? ` data-tip="${escape(previous.title)}" aria-label="Previous step: ${escape(previous.title)}"` : ''}>← Previous step</button>`;
+    return `<footer class="step-end"><span class="step-progress">${progressText(progress(layer.items))} in this step</span>${back}${next ? `<button class="btn btn-sm btn-primary" data-step-by="1" data-tip="${escape(next.title)}" aria-label="Next step: ${escape(next.title)}">Next step →</button>` : ''}</footer>`;
   };
   function renderStep(layer) {
     const index = layers.indexOf(layer);
