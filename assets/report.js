@@ -152,8 +152,13 @@
   const themeHint = key => [...($('theme')?.options || [])].find(option => option.value === settings.theme)?.dataset[key];
   // Until the reviewer picks a colour mode, the theme's own; with none, the system's.
   if (!['system', 'light', 'dark'].includes(settings.colorMode)) settings.colorMode = themeHint('mode') || 'system';
+  // ?mode=dark, light or system sets the mode for this visit without saving it: an agent app that
+  // shows the review in its own browser passes its own look (T3 Code's tab reports T3's appearance,
+  // so it passes system). Choosing a mode in Settings ends the override.
+  let hostMode = /[?&]mode=(system|light|dark)(?:&|$)/.exec(location.search || '')?.[1] || null;
+  const colorMode = () => hostMode || settings.colorMode;
   const darkQuery = matchMedia('(prefers-color-scheme: dark)');
-  const shownMode = () => settings.colorMode === 'system' ? (darkQuery.matches ? 'dark' : 'light') : settings.colorMode;
+  const shownMode = () => colorMode() === 'system' ? (darkQuery.matches ? 'dark' : 'light') : colorMode();
   // A theme's own syntax colours can differ by mode: Terminal reads Catppuccin in the dark, Rosé Pine in the light.
   const ownSyntax = mode => themeHint(mode === 'light' ? 'syntaxLight' : 'syntaxDark') || 'classic';
   if (![...($('syntax-theme')?.options || [])].some(option => option.value === settings.syntaxTheme)) settings.syntaxTheme = ownSyntax(shownMode());
@@ -167,7 +172,7 @@
     root.dataset.mode = shownMode();
     root.dataset.theme = `${settings.theme}-${root.dataset.mode}`;
     root.dataset.syntax = settings.syntaxTheme;
-    document.querySelectorAll('[data-color-mode]').forEach(button => button.setAttribute('aria-pressed', button.dataset.colorMode === settings.colorMode));
+    document.querySelectorAll('[data-color-mode]').forEach(button => button.setAttribute('aria-pressed', button.dataset.colorMode === colorMode()));
     $('theme').value = settings.theme;
     $('syntax-theme').value = settings.syntaxTheme;
     $('whitespace-toggle').checked = settings.ignoreWhitespace;
@@ -4024,7 +4029,7 @@
     const toggle = event.target.closest('[data-preview-toggle]');
     if (toggle) openStage(toggle.dataset.previewPath);
   });
-  document.querySelectorAll('[data-color-mode]').forEach(button => button.onclick = () => { changeMode(() => { settings.colorMode = button.dataset.colorMode; }); applySettings(); saveSettings(); });
+  document.querySelectorAll('[data-color-mode]').forEach(button => button.onclick = () => { changeMode(() => { hostMode = null; settings.colorMode = button.dataset.colorMode; }); applySettings(); saveSettings(); });
   $('theme').onchange = event => {
     settings.theme = event.target.value;
     // A theme comes in the mode it looks best in, with the syntax colours that suit it; the
@@ -4035,7 +4040,7 @@
   };
   $('syntax-theme').onchange = event => { settings.syntaxTheme = event.target.value; applySettings(); saveSettings(); };
   darkQuery.addEventListener('change', event => {
-    if (settings.colorMode !== 'system') return;
+    if (colorMode() !== 'system') return;
     if (settings.syntaxTheme === ownSyntax(event.matches ? 'light' : 'dark')) settings.syntaxTheme = ownSyntax(shownMode());
     applySettings();
   });
