@@ -596,7 +596,7 @@ html[data-theme^="minimal-"] #content .overview-reading .overview-comments:not(.
 
 /* The panels' icons sit outside the panels, over the page's edge: the page keeps a gutter for each, so
    text never runs under them as it scrolls. */
-@media(min-width:1200px){
+@media(min-width:741px){
   html[data-theme^="minimal-"] body:not(.sidebar-collapsed):not(.zen) main#content{padding-left:52px}
   html[data-theme^="minimal-"] body.ledger-open:not(.zen) main#content{padding-right:52px}
 }
