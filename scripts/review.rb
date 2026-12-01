@@ -254,11 +254,6 @@ module DynamicReviews
     ReviewScreenshots.validate(review['screenshots'], snapshot, review)
     raise ArgumentError, 'no_screenshots is a short reason' if review.key?('no_screenshots') && !(review['no_screenshots'].is_a?(String) && review['no_screenshots'].length.between?(1, 200))
     raise ArgumentError, 'Review status can only be in_progress' if review.key?('status') && review['status'] != 'in_progress'
-    # A review published while the agent is still reading assigns every range to the walkthrough,
-    # but explains them only once it is finished.
-    in_progress = review['status'] == 'in_progress'
-    # Ranges an update brought in after the review was written have no explanation either.
-    unreviewed = Array(review['unreviewed'])
     files = snapshot.fetch('files').to_h { |file| [file.fetch('id'), file] }
     hunks = hunk_index(snapshot)
     covered, seen = [], []
@@ -285,7 +280,8 @@ module DynamicReviews
           raise ArgumentError, "Unknown file: #{fid}" unless files.key?(fid)
           covered << fid
           item.fetch('summaries', {}).each do |hid, summary|
-            raise ArgumentError, "Invalid summary: #{hid}" unless hunks.dig(hid, 0) == fid && summary.is_a?(String) && (in_progress || unreviewed.include?(hid) || !summary.strip.empty?)
+            # Every change is placed; one that explains itself (a rename, a fixture, a one-line copy fix) may have no note.
+            raise ArgumentError, "Invalid summary: #{hid}" unless hunks.dig(hid, 0) == fid && summary.is_a?(String)
             seen << hid
           end
         end

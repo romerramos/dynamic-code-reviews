@@ -1,3 +1,63 @@
+## Fast report and optional visual evidence (from SKILL.md)
+
+The reviewer reads from the start (see "Open the review first"). Finish the code
+review without waiting for browser setup, video, or template examples. A
+visual finding still needs the evidence required to support its claim: use the
+smallest decisive browser check and attach a readable still when the behavior is
+visible in one state (`dcr screenshot` with the comment's id, see "Open the review first"). Capture a short video when timing, motion, or a sequence of
+states is essential, or when the user requests video. Full template previews and
+demonstration videos are optional enrichments; run them when the user requests
+them, without a prerequisite question. A review with no optional media remains a
+complete review. Do not set a pending QA status for work that was not requested or
+planned.
+
+For UI work requiring a browser, discover the local app and access path yourself
+using [local app discovery](local-app-discovery.md). A supplied URL or
+session takes priority. Ask one precise question only when multiple plausible
+servers or an unresolved access boundary remain after inspection. Never ask the
+user for a URL or test login before trying the project's documented setup,
+running processes, routes, fixtures and safe development data.
+
+For a plain review request, finish after `dcr series finish` and the normal report check.
+Do not start the recorder or create preview examples; serving the review and listening with `dcr wait` is the normal hand-over (see Live review), not an optional request.
+If the user also requested QA or previews, finish the code review first and
+continue with those additions in the same turn. The Overview always offers a quiet **Visual evidence** line with **Copy video QA
+prompt**. Changed templates offer **Preview this template** (served: asks you directly, see "Template previews through the live connection") or **Select for preview** (offline: collects a prompt to copy); the header **Previews**
+list shows every template's state: Ready (rendered, with a New mark until opened),
+Requested (copied, waiting for your agent to save them), Selected, and Not previewed.
+Copying the prompt moves the selection to Requested, so the selection count returns
+to zero. These controls work offline and only prepare text for the developer to
+paste into a coding agent. Keep previews and QA separate; copying does not start work.
+
+When the user pastes a visual prompt, continue the saved series. Read its latest
+revision, verify the requested snapshot and checkout, and generate only the
+requested additions. Preserve existing findings and evidence. If the code has
+changed, review the delta before attaching new evidence. Batch finished additions
+into one revision; skip a full code re-review when the snapshot is unchanged.
+
+For QA requests, read [visual QA](visual-qa.md). The copied QA prompt
+requests video. Choose the checks yourself from findings and changed user flows;
+the developer does not need to write a QA plan. Link finding evidence to its
+comment and keep other relevant walkthrough/flow checks compact. Honor an
+explicit request for a different medium. Video uses the existing [tab recorder](tab-capture.md) and the
+harness's visible computer-use pointer. Prepare the app, access and controllable
+tab before opening the recorder; sharing needs no typed confirmation. Capture
+the actual flow directly. No routine cursor probe, rehearsal video, synthetic
+cursor, or per-session capability audit. Investigate recording only when the
+requested capture actually fails. After attaching the batch, open the completed standalone report, then stop the helper.
+
+For template previews, read [previews](previews.md). Validate the
+selected files against the snapshot, render them in rolled-back savepoints and
+attach with `dcr series previews --targeted`. Reuse project examples and assets.
+Validate output and expected content before publication; use browser inspection
+only to resolve a concrete rendering uncertainty, not to polish every example.
+
+When both are requested together, use `dcr series enrich --targeted` with a JSON
+object containing `qa` and `previews`. A full preview pass omits `--targeted` and
+retains the full coverage gate. Publish one completed enhancement revision;
+avoid pending and cosmetic correction revisions. Update validation statements
+when new evidence changes them, and reassess findings only when warranted.
+
 # Report-first visual evidence
 
 Use only when the diff suggests a specific visual state or user interaction worth
