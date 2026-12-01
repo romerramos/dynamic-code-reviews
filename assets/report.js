@@ -960,6 +960,30 @@
       const ordered = ReviewTools.layerFiles(layer, files);
       return [...ordered.code, ...ordered.tests].map(id => diff.files.find(file => file.path === files.get(id).path)).filter(Boolean);
     };
+    // A ViewComponent is one row in every scope: its title, then its Ruby and Template, each opening
+    // where that scope opens a file. `active` is the member being read, `open` a member's link.
+    const componentRow = (component, active, open, title) => {
+      const viewed = progress(component.items);
+      return `<li class="nav-component ${active ? 'is-current' : ''}"><button class="nav-component-title" ${title} aria-current="${active ? 'location' : 'false'}" title="${escape(component.directory)}" aria-label="${escape(`Open ${component.namespace}::${component.name}, ${component.directory}`)}"><span class="nav-file-label"><strong>${escape(component.name)}</strong>${component.namespace ? `<small class="nav-file-directory">${escape(component.namespace)}</small>` : ''}</span><small class="nav-component-count" aria-label="${progressText(viewed)}">${viewed.viewed}/${viewed.total}</small></button><div class="nav-component-files" role="group" aria-label="${escape(component.name)} files">${component.items.map(item => {
+        const file = files.get(item.file);
+        return `<button ${open(item)} title="${escape(file.path)}" aria-label="${escape(`Open ${file.path}${fileViewed(file) ? ', reviewed' : ', not reviewed'}`)}" aria-current="${active === item.file ? 'location' : 'false'}"><span class="file-status ${fileViewed(file) ? 'is-viewed' : ''}" aria-hidden="true" title="${fileViewed(file) ? 'Reviewed. Click to unmark' : 'Mark as reviewed'}">${fileViewed(file) ? icon('check') : ''}</span>${file.path.endsWith('.rb') ? 'Ruby' : 'Template'}</button>`;
+      }).join('')}</div></li>`;
+    };
+    // A step's files in the scope's diff, a component whose class and template both changed there as one row.
+    const diffLinks = layer => {
+      const pairs = components(layer);
+      const listed = diffFiles(layer);
+      return listed.map(file => {
+        const component = pairs.find(pair => pair.items.some(item => files.get(item.file).path === file.path));
+        const members = component?.items.map(item => listed.find(other => other.path === files.get(item.file).path));
+        if (!members?.every(Boolean)) return diffLink(file);
+        if (file !== members[0]) return '';
+        const reading = state.view === diffKey && members.find(member => diff.files.indexOf(member) === sinceIndex);
+        const active = reading && component.items[members.indexOf(reading)].file;
+        const at = item => diff.files.indexOf(members[component.items.indexOf(item)]);
+        return componentRow(component, active, item => `data-diff="${diffKey}" data-since-file="${at(item)}"`, `data-diff="${diffKey}" data-since-file="${at(component.items[0])}"`);
+      }).join('');
+    };
     const fileLink = (id, layer) => {
       const file = files.get(id);
       const slash = file.path.lastIndexOf('/');
@@ -1018,16 +1042,12 @@
         const completed = progress(layer.items);
         const pairs = components(layer);
         const ordered = ReviewTools.layerFiles(layer, files);
-        const links = diff ? diffFiles(layer).map(diffLink).join('') : ordered.code.map(id => {
+        const links = diff ? diffLinks(layer) : ordered.code.map(id => {
           const component = pairs.find(pair => pair.items.some(item => item.file === id));
           if (!component) return fileLink(id, layer);
           if (id !== component.items[0].file) return '';
           const current = state.view === layer.id && component.items.some(item => item.file === state.navFile);
-          const viewed = progress(component.items);
-          return `<li class="nav-component ${current ? 'is-current' : ''}"><button class="nav-component-title" data-component-link="${escape(component.key)}" data-file-layer="${layer.id}" aria-current="${current ? 'location' : 'false'}" title="${escape(component.directory)}" aria-label="${escape(`Open ${component.namespace}::${component.name}, ${component.directory}`)}"><span class="nav-file-label"><strong>${escape(component.name)}</strong>${component.namespace ? `<small class="nav-file-directory">${escape(component.namespace)}</small>` : ''}</span><small class="nav-component-count" aria-label="${progressText(viewed)}">${viewed.viewed}/${viewed.total}</small></button><div class="nav-component-files" role="group" aria-label="${escape(component.name)} files">${component.items.map(item => {
-            const file = files.get(item.file);
-            return `<button data-file-link="${item.file}" data-file-layer="${layer.id}" title="${escape(file.path)}" aria-label="${escape(`Open ${file.path}${fileViewed(file) ? ', reviewed' : ', not reviewed'}`)}" aria-current="${current && activeComponentFile(layer, component) === item.file ? 'location' : 'false'}"><span class="file-status ${fileViewed(file) ? 'is-viewed' : ''}" aria-hidden="true" title="${fileViewed(file) ? 'Reviewed. Click to unmark' : 'Mark as reviewed'}">${fileViewed(file) ? icon('check') : ''}</span>${file.path.endsWith('.rb') ? 'Ruby' : 'Template'}</button>`;
-          }).join('')}</div></li>`;
+          return componentRow(component, current && activeComponentFile(layer, component), item => `data-file-link="${item.file}" data-file-layer="${layer.id}"`, `data-component-link="${escape(component.key)}" data-file-layer="${layer.id}"`);
         }).join('');
         const testLinks = diff ? '' : ordered.tests.map(id => fileLink(id, layer)).join('');
         // Tests are a label that a theme may make a fold: how many, and the reader opens them when they want them.
@@ -2935,8 +2955,16 @@
     const code = file.note ? `<p class="muted since-note">${escape(file.note)}</p>` : renderDiffTable(file, full || file.hunks, {}, layout, null, sides);
     const next = sinceView.files[sinceIndex + 1];
     const current = filesByPath.get(file.path);
+    // A component's class and template switch here as in file by file, each to its own diff in this
+    // scope; its template can be previewed here as in the branch.
+    const component = current && layers.map(layer => components(layer).find(pair => pair.items.some(item => item.file === current.id))).find(Boolean);
+    const members = component?.items.map(item => sinceView.files.findIndex(other => other.path === files.get(item.file).path));
+    const componentLinks = members?.every(index => index >= 0) ? `<div class="focus-component"><span>${escape(component.name)}</span><div class="join" role="group" aria-label="${escape(component.name)} files">${component.items.map((item, at) => {
+      const sibling = files.get(item.file);
+      return `<button class="btn btn-sm join-item" data-diff="${state.view}" data-since-file="${members[at]}" aria-pressed="${sibling.id === current.id}" title="${escape(sibling.path)}" aria-label="Open ${escape(sibling.path)}">${sibling.path.endsWith('.rb') ? 'Ruby' : 'Template'}</button>`;
+    }).join('')}</div></div>` : '';
     const reviewed = current ? `<label class="file-viewed"><input type="checkbox" class="checkbox checkbox-sm checkbox-primary" data-file-viewed="${current.id}" ${fileViewed(current) ? 'checked' : ''}> <span>${viewedLabel(fileViewed(current))}</span></label>` : '';
-    return `<section class="focus-reader since-reader"><header class="focus-file-header"><div class="focus-meta"><span class="focus-group"><span class="crumb-number">${sinceIndex + 1}/${count}</span><span class="crumb-group">${escape(scopeName(state.view))}</span></span><div class="focus-file-actions" role="group" aria-label="Changed sections"><button class="icon-button" data-change-step="-1" disabled aria-label="Previous changed section" title="Previous changed section">${icon('chevron-left')}</button><span id="change-position">${file.hunks.length} changes</span><button class="icon-button" data-change-step="1" ${file.hunks.length ? '' : 'disabled'} aria-label="Next changed section" title="Next changed section">${icon('chevron-right')}</button><span class="file-actions-rule" aria-hidden="true"></span><button type="button" class="icon-button" data-file-menu="${escape(file.path)}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for this file" title="Options for this file">${icon('ellipsis')}</button></div></div><div class="focus-identity"><div class="current-file"><code data-path-toggle>${ReviewTools.pathParts(file.path)}</code>${words[file.state] ? `<span class="badge neutral">${words[file.state]}</span>` : ''}<span class="badge success">+${rows.filter(line => line.kind === 'add').length}</span><span class="badge blocking">−${rows.filter(line => line.kind === 'del').length}</span></div><div class="focus-progress-actions">${reviewed}<button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''} aria-label="Previous file">${icon('arrow-left')}<span class="focus-step-label"> Previous</span></button><button class="btn btn-sm btn-ghost" data-focus-next aria-label="Next file" ${next ? '' : 'disabled'}><span class="focus-step-label">Next file </span>${icon('arrow-right')}</button><span class="focus-count phone-only">${sinceIndex + 1} of ${count}</span></div></div></header>${!full && !file.note ? '<p class="focus-unavailable">This revision did not save the whole file. Showing only what changed.</p>' : ''}${code}${gone.length ? `<section class="since-outdated"><h3>${plural(gone.length, 'comment')} on lines this revision changed</h3>${gone.map(comment => commentCard(comment, true)).join('')}</section>` : ''}<footer class="focus-end"><span>${next ? `Next: ${escape(next.path)}` : uncommitted ? 'End of what is not committed' : 'End of the last update'}</span><button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''}>← Previous</button><button class="btn btn-sm btn-primary" data-focus-next ${next ? '' : 'disabled'}>Next file →</button></footer></section>`;
+    return `<section class="focus-reader since-reader"><header class="focus-file-header"><div class="focus-meta"><span class="focus-group"><span class="crumb-number">${sinceIndex + 1}/${count}</span><span class="crumb-group">${escape(scopeName(state.view))}</span></span><div class="focus-file-actions" role="group" aria-label="Changed sections"><button class="icon-button" data-change-step="-1" disabled aria-label="Previous changed section" title="Previous changed section">${icon('chevron-left')}</button><span id="change-position">${file.hunks.length} changes</span><button class="icon-button" data-change-step="1" ${file.hunks.length ? '' : 'disabled'} aria-label="Next changed section" title="Next changed section">${icon('chevron-right')}</button><span class="file-actions-rule" aria-hidden="true"></span><button type="button" class="icon-button" data-file-menu="${escape(file.path)}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for this file" title="Options for this file">${icon('ellipsis')}</button></div></div><div class="focus-identity"><div class="current-file"><code data-path-toggle>${ReviewTools.pathParts(file.path)}</code>${words[file.state] ? `<span class="badge neutral">${words[file.state]}</span>` : ''}<span class="badge success">+${rows.filter(line => line.kind === 'add').length}</span><span class="badge blocking">−${rows.filter(line => line.kind === 'del').length}</span></div>${componentLinks}${current ? previewToggle(current) + notVisualNote(current) : ''}<div class="focus-progress-actions">${reviewed}<button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''} aria-label="Previous file">${icon('arrow-left')}<span class="focus-step-label"> Previous</span></button><button class="btn btn-sm btn-ghost" data-focus-next aria-label="Next file" ${next ? '' : 'disabled'}><span class="focus-step-label">Next file </span>${icon('arrow-right')}</button><span class="focus-count phone-only">${sinceIndex + 1} of ${count}</span></div></div></header>${!full && !file.note ? '<p class="focus-unavailable">This revision did not save the whole file. Showing only what changed.</p>' : ''}${code}${gone.length ? `<section class="since-outdated"><h3>${plural(gone.length, 'comment')} on lines this revision changed</h3>${gone.map(comment => commentCard(comment, true)).join('')}</section>` : ''}<footer class="focus-end"><span>${next ? `Next: ${escape(next.path)}` : uncommitted ? 'End of what is not committed' : 'End of the last update'}</span><button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''}>← Previous</button><button class="btn btn-sm btn-primary" data-focus-next ${next ? '' : 'disabled'}>Next file →</button></footer></section>`;
   }
   function sinceFile(index, view = diffReading() ? state.view : 'since') {
     document.body.classList.remove('navigation-open'); $('nav-toggle').setAttribute('aria-expanded', 'false');

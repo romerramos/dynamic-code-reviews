@@ -437,6 +437,25 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   });
 }
 
+// What is not committed reads a ViewComponent as the branch does: one row with its Ruby and
+// Template, and in the reader a switch between the two, each opening its own diff in that scope.
+{
+  const changed = (id, path) => ({id, path, state:'changed', hunks:[{id:`${id}h1`, old_start:1, old_count:1, new_start:1, new_count:1, rows:{unified:[{kind:'del', text:'old', old:1}, {kind:'add', text:'new', new:1}], split:[]}}]});
+  const uncommitted = {files:[changed('u0', files[0].path), changed('u1', files[1].path), changed('u2', files[2].path)]};
+  get('data').textContent = JSON.stringify({...data, review:{...data.review, history:{series:'s', revision:2, uncommitted}}});
+  sandbox.location.hash = '';
+  vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.uncommittedTest = {select};\n})();'), sandbox);
+  sandbox.uncommittedTest.select('uncommitted');
+  const list = get('navigation').innerHTML;
+  const row = list.match(/<li class="nav-component[^]*?<\/li>/)?.[0];
+  assert(row, 'A component not committed is one row in the list');
+  assert.match(row, /data-diff="uncommitted" data-since-file="0"[^>]*aria-current="location"[^]*?Ruby<\/button>/, 'Its Ruby opens its diff, and is the one being read');
+  assert.match(row, /data-diff="uncommitted" data-since-file="1"[^]*?Template<\/button>/, 'Its Template opens its own diff');
+  assert(!list.includes('long_message_component.html.erb') || !/class="nav-file[^"]*" data-diff="uncommitted" data-since-file="1"/.test(list), 'The template is not listed again as a file');
+  assert.match(get('content').innerHTML, /class="focus-component"[^]*?data-diff="uncommitted" data-since-file="1"[^>]*>Template<\/button>/, 'The reader switches to the template in the same scope');
+  console.log('PASS what is not committed reads a component as one, Ruby and Template, as the branch does');
+}
+
 // Go to definition: Prism makes the ? of a Ruby predicate its own token, and the name still links to
 // the method with the ?, showing only the name's own text. The real Ruby grammar, as the page has it.
 {
