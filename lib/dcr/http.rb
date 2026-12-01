@@ -11,7 +11,7 @@ module DCR
     STRICT_CSP = "default-src 'self'; script-src 'self'; style-src 'self'; media-src blob:; img-src 'self' blob:; frame-ancestors 'none'"
     HEADERS_LIMIT = 16_384
     CONTROL_LIMIT = 65_536
-    REASONS = {200 => 'OK', 202 => 'Accepted', 204 => 'No Content', 400 => 'Bad Request', 404 => 'Not Found', 502 => 'Bad Gateway'}.freeze
+    REASONS = {200 => 'OK', 202 => 'Accepted', 204 => 'No Content', 302 => 'Found', 400 => 'Bad Request', 404 => 'Not Found', 502 => 'Bad Gateway'}.freeze
 
     # target is the request path with its query. arrival is :local or :shared (the tailnet), and
     # own_origin the origin a page opened that way sends, so writes can be held to it.
@@ -89,6 +89,7 @@ module DCR
     def html(body, csp:, headers: nil) = Response.new(200, body, 'text/html; charset=utf-8', csp, headers)
     def text(code, body, csp: nil) = Response.new(code, body, 'text/plain', csp)
     def empty = Response.new(204, '', 'text/plain')
+    def redirect(location) = Response.new(302, '', 'text/plain', nil, {'Location' => location})
     def not_found(csp: nil) = text(404, 'Not found', csp: csp)
   end
 end

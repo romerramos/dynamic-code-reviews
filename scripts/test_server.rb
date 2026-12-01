@@ -53,6 +53,9 @@ Dir.mktmpdir('qa-capture-test') do |directory|
       assert(request.call('POST', path, body, headers).start_with?('HTTP/1.1 400'), "Unsafe/incomplete write accepted: #{path}")
     end
     assert(Dir.children(directory).length == count, 'Rejected upload left a file')
+    moved = request.call('GET', '/?app', '', {'Host' => "localhost:#{server.port}"})
+    assert(moved.start_with?('HTTP/1.1 302') && moved.include?("Location: http://127.0.0.1:#{server.port}/?app\r\n"), "A page opened at localhost must move to 127.0.0.1: #{moved[0, 200]}")
+    assert(request.call('POST', '/save/rejected.png', body, {'Host' => "localhost:#{server.port}"}).start_with?('HTTP/1.1 400'), 'Writes must still come in at 127.0.0.1')
     puts 'PASS capture server preserves bytes, serves only its UI, prevents cross-origin writes and cleans incomplete uploads'
 
     # A clip's poster is saved beside that clip, and only beside a clip that exists.

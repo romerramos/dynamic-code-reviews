@@ -97,6 +97,9 @@ module DCR
     private
 
     def serve(client, request)
+      # `localhost` always names this computer, so it cannot be rebound; a page opened at it (T3 Code
+      # opens a port as localhost) goes to the one local address the token and origin checks expect.
+      return HTTP.redirect("http://127.0.0.1:#{@port}#{request.target}").write(client) if request.get? && request.headers['host'] == "localhost:#{@port}"
       arrival = arrival(request.headers)
       request = request.with(arrival: arrival, own_origin: arrival == :shared ? @shared_origin : @origin)
       response = @site&.call(request) || @recorder.call(request)
