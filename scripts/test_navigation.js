@@ -415,12 +415,19 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   reader.select('since');
   let page = get('content').innerHTML;
   assert(page.includes('untouched_top') && page.includes('untouched_bottom') && page.includes('new_value'), 'Since revision shows the file whole, not only its changed lines');
-  assert(!page.includes('CHANGED RANGE') && !page.includes('owner_new'), 'Since revision shows one file, without range headings');
+  assert(!page.includes('range-heading') && !page.includes('owner_new'), 'Since revision shows one file, without notes between its lines');
   assert.match(page, /data-file-viewed="f2"/, 'A file in Since revision can be marked reviewed where it is read');
   assert.match(get('navigation').innerHTML, /data-since-file="0" aria-current="location"/);
   // Its files sit in their steps, as the walkthrough has them; one the walkthrough does not hold comes after.
   const list = get('navigation').innerHTML;
   assert.match(list, /data-scope="last" aria-selected="true"/, 'Reading the last update does not show it chosen');
+  // A scope tab changes only the list: the file being read stays on the page.
+  const reading = get('content').innerHTML;
+  const tabClick = listeners.click.slice(clicksBefore).find(listener => String(listener).includes("closest('[data-scope]')"));
+  tabClick({target:{closest:selector => selector === '[data-scope]' ? {dataset:{scope:'branch'}} : null}});
+  assert.match(get('navigation').innerHTML, /data-scope="branch" aria-selected="true"/, 'The tab does not switch the list');
+  assert.equal(get('content').innerHTML, reading, 'A scope tab must not change the page being read');
+  tabClick({target:{closest:selector => selector === '[data-scope]' ? {dataset:{scope:'last'}} : null}});
   assert(list.indexOf('Assign messages') < list.indexOf('app/models/message.rb'.split('/').pop().split('.')[0]) && list.indexOf('Outside the walkthrough') < list.indexOf('owner'), 'The last update is not read in its steps');
   reader.step(1);
   page = get('content').innerHTML;
@@ -454,6 +461,30 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   assert(!list.includes('long_message_component.html.erb') || !/class="nav-file[^"]*" data-diff="uncommitted" data-since-file="1"/.test(list), 'The template is not listed again as a file');
   assert.match(get('content').innerHTML, /class="focus-component"[^]*?data-diff="uncommitted" data-since-file="1"[^>]*>Template<\/button>/, 'The reader switches to the template in the same scope');
   console.log('PASS what is not committed reads a component as one, Ruby and Template, as the branch does');
+}
+
+// Reading the walkthrough, a file not committed opens in its step, read in that scope: only that
+// scope's change, under the note of the branch change it overlaps (both diffs end at the working tree).
+{
+  const hunk = (id, start, text) => ({id, old_start:start, old_count:1, new_start:start, new_count:1, rows:{unified:[{kind:'del', text:'old', old:start}, {kind:'add', text, new:start}], split:[]}});
+  const model = {id:'m0', path:'app/models/message.rb', state:'changed', hunks:[hunk('b1', 2, 'first_branch_change'), hunk('b2', 30, 'second_branch_change')], patch:'example'};
+  const steps = [{title:'Assign messages', layers:[{title:'Assign messages', summary:'What the step does.', items:[{file:'m0', summaries:{b1:'Explains the first change.', b2:'Explains the second change.'}}]}]}];
+  const uncommitted = {files:[{id:'u0', path:model.path, state:'changed', hunks:[hunk('u0h1', 30, 'working_tree_change')]}]};
+  get('data').textContent = JSON.stringify({...data, snapshot:{...data.snapshot, files:[model]}, review:{...data.review, groups:steps, history:{series:'s', revision:2, uncommitted}}});
+  sandbox.location.hash = '';
+  const reading = sandbox.localStorage.getItem;
+  sandbox.localStorage.getItem = key => key === 'dynamic-review:reading-mode' ? 'walkthrough' : null;
+  const clicksBefore = listeners.click.length;
+  vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.scopedStepTest = {select};\n})();'), sandbox);
+  sandbox.scopedStepTest.select('uncommitted');
+  const open = listeners.click.slice(clicksBefore).find(listener => String(listener).includes('openInStep'));
+  open({target:{closest:selector => selector === '[data-since-file]' ? {dataset:{sinceFile:'0', diff:'uncommitted'}} : null}});
+  const page = get('content').innerHTML;
+  assert(page.includes('step-overview') && page.includes('What the step does.'), 'A file not committed must open in its step while reading the walkthrough');
+  assert(page.includes('working_tree_change') && !page.includes('first_branch_change') && !page.includes('second_branch_change'), 'The step shows the change not committed, not the branch diff');
+  assert(page.includes('Explains the second change.') && !page.includes('Explains the first change.'), 'The note of the overlapping branch change sits on it, and no other');
+  sandbox.localStorage.getItem = reading;
+  console.log('PASS reading the walkthrough, a file not committed opens in its step with that scope\'s change under its note');
 }
 
 // Go to definition: Prism makes the ? of a Ruby predicate its own token, and the name still links to

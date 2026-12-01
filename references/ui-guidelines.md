@@ -348,8 +348,8 @@ thing: recording now (a red dot on **Record**, a red pill reading **Stop m:ss** 
   previews wait unseen. Minimal keeps the icon on the top strip; AIDA a labelled button in the
   header beside Update; Terminal
   `[ try ]` there, with a double-ruled panel, ── headings, dotted leaders and block bars.
-- **Browse setup**: Start QA review first asks the server whether browse is ready, before the
-  share prompt. When it is not, a modal of the QA review ready family says what is missing (in
+- **Browse setup**: Start QA review first asks the server whether the agent can record (always,
+  when served from a T3 Code thread; otherwise when browse is ready). When it is not, a modal of the QA review ready family says what is missing (in
   browse's own words when it gives a next step) and recommends browse outright, with Cancel,
   **Use my agent's browser anyway** (today's flow) and **Install anomalyco/browse** (asks the agent, opens
   the Web Store page unless only pairing is left). While it is open it asks again every two
@@ -358,12 +358,10 @@ thing: recording now (a red dot on **Record**, a red pill reading **Stop m:ss** 
   it reads as software to install, not as the reader's browser or a verb.
 - **QA review in progress**: from Start QA review until the agent replies in the QA thread,
   an accent banner takes the first line of the App view's bar: what is happening (waiting
-  for the agent, running, or sharing stopped with **Share this tab**), a count of
-  recordings so far and **Stop QA review**. The view's own controls and Esc are locked;
-  the app pane stays live because the agent's input lands there. Between recordings a light veil
-  covers the whole app (a wash and a slight blur, so the reviewer reads "wait" while an agent that
-  works from screenshots can still read the page) with a card at the top saying the agent is
-  preparing (named when known); it never takes a click and is gone before a recording's first frame.
+  for the agent, or running) and **Stop QA review**. The agent records the app in a browser tab
+  of its own, so nothing here is locked. For the whole run a light veil covers the app (a wash and
+  a slight blur) with a card saying the agent is running the QA review (named when known) and the
+  newest lines of what it reports doing; it never takes a click.
 - **QA reviews in On this app**: the latest QA review is one row (time, number of
   recordings, the report's first line); opened, it shows its clips side by side and the
   agent's report, never a reply field. Earlier QA reviews fold into one row, since each
@@ -641,23 +639,25 @@ click and Enter/Space activation, image zoom/pan, Escape and close-button dismis
 focus return, and narrow viewport sizing. Review shortcuts must not change the
 underlying step while the viewer is open. Videos retain their inline controls.
 
-## Related tests in the walkthrough
+## A walkthrough step reads as a guide
 
-Keep tests in their concept's layer, inside native details panels collapsed by
-default and inserted immediately after the last associated entity. The closed
-summary names the concept and the important outcomes verified, with quiet file
-and changed-range counts. Do not enumerate paths or imply a test run. Opening
-reveals the usual initially expanded file cards, real unified/split diffs,
-comments and line selection. All changes shows test files directly. Hunk/comment
-navigation must open closed ancestors before scrolling/focusing its target.
-Check keyboard disclosure, a panel shared by multiple entities, comment links,
-source-range selection inside tests and responsive layout.
+A step opens with what it does, in plain words: the step's summary, then on a
+group's first step why its files belong together, then What to check when the
+step has checks. No pill or disclosure above the code. Each change's note is a
+numbered stop sitting on its code: the number where the line numbers are, the
+words where the code starts, at reading size, with no label or line ranges. The
+lines left out between two notes' code show as one quiet row ("⋯ 19 unchanged
+lines", or that another step explains changes there), so a block ends before
+the next note begins. Tests are ordinary files of the step, placed after the
+entities they cover (a layer's `related_tests`), with their own notes. The step
+ends with how many of its files are reviewed, Back, and Next step by the next
+step's name. There is no notes box: comments cover it.
 
 ## Per-file review progress
 
 ### ViewComponent sidecars
 
-Pair conventional changed Ruby/HTML ERB sidecars only within the same walkthrough layer. The component link restores its selected file (Ruby initially); compact Ruby/Template shortcuts select that file. Both actions land on the component header, never its inner file summary. The diff card shows its full directory and actual filenames in keyboard-operable tabs. Keep this header and tabs sticky within the component while its diff scrolls; remember selection and per-file scroll position. Finding navigation selects the containing tab before revealing the range. Keep progress and disclosure per file, and derive component completion from both files. Search includes both paths and the component name. Related tests keep their own disclosures; All changes retains responsibility categories. A lone changed sidecar stays a normal file. Do not infer custom acronyms, sidecar directories or other template engines in this first convention-based implementation.
+Pair conventional changed Ruby/HTML ERB sidecars only within the same walkthrough layer. The component link restores its selected file (Ruby initially); compact Ruby/Template shortcuts select that file. Both actions land on the component header, never its inner file summary. The diff card shows its full directory and actual filenames in keyboard-operable tabs. Keep this header and tabs sticky within the component while its diff scrolls; remember selection and per-file scroll position. Finding navigation selects the containing tab before revealing the range. Keep progress and disclosure per file, and derive component completion from both files. Search includes both paths and the component name. All changes retains responsibility categories. A lone changed sidecar stays a normal file. Do not infer custom acronyms, sidecar directories or other template engines in this first convention-based implementation.
 
 Scroll the non-sticky component section within the code pane, accounting for the pane's computed top padding plus a small gap, then focus its sticky header with `preventScroll`. A bare section `scrollIntoView` with a smaller fixed margin can leave its header pinned over the first file toolbar; scrolling the sticky header itself can leave the reviewer mid-file. Repeated clicks from the middle or end must return to the section's real start while preserving the selected file. Verify that the header, tabs, and entire first file toolbar are visible without overlap at desktop and narrow widths; DOM doubles alone do not verify sticky layout.
 

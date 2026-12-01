@@ -54,11 +54,46 @@
   focusOrder.forEach((entry, index) => { const path = files.get(entry.file)?.path; if (path && !walkOrder.has(path)) walkOrder.set(path, index); });
   [lastView, uncommittedView].forEach(view => view?.files.sort((a, b) => (walkOrder.get(a.path) ?? 1e9) - (walkOrder.get(b.path) ?? 1e9)));
   // Which changes the list shows: the whole branch (or pull request), what is not committed, or the
-  // last update. Reading one of those diffs is that scope; elsewhere it is the reader's last choice.
-  const scopeNow = () => state.view === 'since' ? 'last' : state.view === 'uncommitted' ? 'uncommitted'
-    : state.scope === 'uncommitted' && uncommittedView || state.scope === 'last' && lastView ? state.scope : 'branch';
+  // last update. Opening one of those diffs chooses its scope; the tabs change only the list.
+  const scopeOf = view => view === 'since' ? 'last' : view === 'uncommitted' ? 'uncommitted' : null;
+  const scopeNow = () => state.scope === 'uncommitted' && uncommittedView || state.scope === 'last' && lastView ? state.scope : 'branch';
   const scopeDiff = scope => scope === 'last' ? lastView : scope === 'uncommitted' ? uncommittedView : null;
   const scopeName = view => view === 'since' ? `Last update, revision ${review.history.revision}` : 'Not committed';
+  // The walkthrough reads Not committed and Last update too: a step shows only that scope's files,
+  // each with that scope's own diff. Both diffs end at the working tree, so a change's note stays on
+  // the scope's change that overlaps it, by line in the file as it is now.
+  const stepDiff = () => focusMode ? null : scopeDiff(scopeNow());
+  const diffFileOf = (diff, file) => diff?.files.find(other => other.path === file.path);
+  // A step holds a file in a scope when some of that file's changes there are this step's to explain.
+  const stepHolds = (layer, item, diff) => (scopedHunks(layer, item, files.get(item.file), diff)?.hunks.length || 0) > 0;
+  const inScope = layer => { const diff = stepDiff(); return !diff || layer.items.some(item => stepHolds(layer, item, diff)); };
+  const scopedLayer = layer => {
+    const diff = stepDiff();
+    if (!diff) return layer;
+    const items = layer.items.filter(item => stepHolds(layer, item, diff));
+    const kept = new Set(items.map(item => item.file));
+    const tests = (layer.related_tests || []).map(group => ({...group, entities: group.entities.filter(id => kept.has(id)), files: group.files.filter(id => kept.has(id))}));
+    return {...layer, items, related_tests: tests.filter(group => group.files.length && group.entities.length)};
+  };
+  const lineSpan = hunk => [hunk.new_start, hunk.new_start + Math.max(hunk.new_count, 1) - 1];
+  const overlapping = (a, b) => { const [a1, a2] = lineSpan(a), [b1, b2] = lineSpan(b); return a1 <= b2 && b1 <= a2; };
+  // This step's part of a file in the scope's diff: the changes its notes explain (or, for one no
+  // step explains, the file's first step), each with the note of the change it overlaps.
+  function scopedHunks(layer, item, file, diff) {
+    const theirs = diffFileOf(diff, file);
+    if (!theirs) return null;
+    const explained = (owner, hunk) => owner.items.some(entry => entry.file === file.id && file.hunks.some(branch => Object.hasOwn(entry.summaries || {}, branch.id) && overlapping(branch, hunk)));
+    const ownerOf = hunk => layers.find(owner => explained(owner, hunk)) || layers.find(owner => owner.items.some(entry => entry.file === file.id));
+    const hunks = theirs.hunks.filter(hunk => ownerOf(hunk)?.id === layer.id);
+    const used = new Set();
+    const summaries = {};
+    hunks.forEach(hunk => {
+      const branch = file.hunks.find(candidate => !used.has(candidate.id) && Object.hasOwn(item.summaries || {}, candidate.id) && overlapping(candidate, hunk));
+      if (branch) { used.add(branch.id); summaries[hunk.id] = item.summaries[branch.id]; } else summaries[hunk.id] = '';
+    });
+    return {hunks, summaries, all: theirs.hunks};
+  }
+  let scopedStep = null;
   let selectedChange = null;
   const fullContextCache = new Map();
   const components = layer => ReviewTools.componentGroups(layer.items, files);
@@ -1639,12 +1674,15 @@
     return `<td class="gutter ${kind}${divider}${marked}" data-hunk="${hunk.id}" data-full-hunk="${fullAnchor(filesByPath.get(path))}" data-side="${side}" data-line="${number}">${commentTrigger(hunk, side, number, comment, path)}${lineButton(hunk, side, number, comment, path)}</td><td class="code ${kind}${marked}"><code><span class="sign" aria-hidden="true">${sign}</span>${colored[side].get(number) || ''}</code>${line.no_newline ? '<span class="newline-marker">No newline at end of file</span>' : ''}</td>`;
   }
 
+  // A walkthrough step numbers its notes as the stops of a guide, in reading order; elsewhere they are unnumbered.
+  let guideStops = null;
   function renderHunk(hunk, summary, path, mode = layout, comment = null) {
     const columns = mode === 'split' ? 4 : 3;
     const colored = highlights(hunk, path);
-    const range = (side) => hunk[`${side}_count`] === 0 ? '—' : `${hunk[`${side}_start`]}–${hunk[`${side}_start`] + hunk[`${side}_count`] - 1}`;
     const inlineNote = pagedReading() && !comment && !hunk.contextOnly;
-    const heading = hunk.contextOnly || inlineNote ? '' : `<tr class="range-heading" id="${comment ? 'expanded-' : ''}${hunk.id}"><td colspan="${columns}"><div class="range-label"><span>CHANGED RANGE</span><span>Before ${range('old')} &nbsp; / &nbsp; After ${range('new')}</span></div>${summary ? `<p>${escape(summary)}</p>` : ''}</td></tr>`;
+    // The note is the caption of the code under it: its stop number where the line numbers are, its words where the code starts.
+    const stop = summary && guideStops && !comment ? ++guideStops.count : null;
+    const heading = hunk.contextOnly || inlineNote ? '' : `<tr class="range-heading${summary ? '' : ' is-bare'}" id="${comment ? 'expanded-' : ''}${hunk.id}"><td colspan="${columns}">${summary ? `<div class="range-stop">${stop ? `<span class="stop-number" aria-label="Stop ${stop}">${stop}</span>` : '<span></span>'}<div class="range-note">${ReviewTools.markdown(summary)}</div></div>` : ''}</td></tr>`;
     const rows = shownRows(hunk, mode).map(row => {
       if (mode === 'split') return `<tr class="code-row">${splitCells(hunk, row.old, 'old', colored, comment, path)}${splitCells(hunk, row.new, 'new', colored, comment, path)}</tr>`;
       const side = row.kind === 'del' ? 'old' : 'new';
@@ -1674,8 +1712,19 @@
     return heading + rows.join('');
   }
 
-  function renderDiffTable(file, hunks, summaries, mode = layout, comment = null, sides = null) {
-    return `<div class="diff-scroll"><table class="diff-table ${mode}" aria-label="${escape(file.path)} ${mode} diff"><colgroup><col class="gutter">${mode === 'split' ? '<col><col class="gutter"><col>' : '<col class="gutter"><col>'}</colgroup><thead class="${mode === 'unified' ? 'line-number-headings' : ''}"><tr>${mode === 'split' ? `<th colspan="2">BEFORE · ${escape(sides ? sides[0] : snapshot.paths ? 'nothing' : snapshot.base.slice(0,8))}</th><th colspan="2" class="after">AFTER · ${escape(sides ? sides[1] : snapshot.mode === 'uncommitted' || snapshot.working_tree ? 'working tree' : snapshot.head.slice(0,8))}</th>` : '<th scope="col"><span>Before line number</span></th><th scope="col"><span>After line number</span></th><th scope="col"><span>Code</span></th>'}</tr></thead><tbody>${hunks.map(hunk => renderHunk(hunk, summaries[hunk.id], file.path, mode, comment)).join('')}</tbody></table></div>`;
+  function renderDiffTable(file, hunks, summaries, mode = layout, comment = null, sides = null, allHunks = file.hunks) {
+    // Only changes read by their notes show the lines left out between them; a whole file shows every line.
+    const gaps = !comment && !pagedReading() && Object.keys(summaries || {}).length > 0;
+    return `<div class="diff-scroll"><table class="diff-table ${mode}" aria-label="${escape(file.path)} ${mode} diff"><colgroup><col class="gutter">${mode === 'split' ? '<col><col class="gutter"><col>' : '<col class="gutter"><col>'}</colgroup><thead class="${mode === 'unified' ? 'line-number-headings' : ''}"><tr>${mode === 'split' ? `<th colspan="2">BEFORE · ${escape(sides ? sides[0] : snapshot.paths ? 'nothing' : snapshot.base.slice(0,8))}</th><th colspan="2" class="after">AFTER · ${escape(sides ? sides[1] : snapshot.mode === 'uncommitted' || snapshot.working_tree ? 'working tree' : snapshot.head.slice(0,8))}</th>` : '<th scope="col"><span>Before line number</span></th><th scope="col"><span>After line number</span></th><th scope="col"><span>Code</span></th>'}</tr></thead><tbody>${hunks.map((hunk, index) => renderHunk(hunk, summaries[hunk.id], file.path, mode, comment) + (gaps && hunks[index + 1] ? hunkGap(allHunks, hunk, hunks[index + 1], mode) : '')).join('')}</tbody></table></div>`;
+  }
+  // The lines between two shown changes of a file: unchanged, or changed in a part another step explains.
+  function hunkGap(allHunks, before, after, mode) {
+    const end = before.new_count ? before.new_start + before.new_count - 1 : before.new_start;
+    const start = after.new_count ? after.new_start : after.new_start + 1;
+    const lines = start - end - 1;
+    if (!Number.isFinite(lines) || lines <= 0) return '';
+    const elsewhere = allHunks.some(hunk => hunk !== before && hunk !== after && hunk.new_start > end && hunk.new_start < start);
+    return `<tr class="hunk-gap"><td colspan="${mode === 'split' ? 4 : 3}"><span class="hunk-gap-mark" aria-hidden="true">⋯</span>${plural(lines, elsewhere ? 'line' : 'unchanged line')}${elsewhere ? ', with changes another step explains' : ''}</td></tr>`;
   }
 
   // Template previews: static HTML the app rendered for this snapshot, shown in sandboxed,
@@ -2143,11 +2192,12 @@
 
   function renderFile(item) {
     const file = files.get(item.file);
-    const hunks = file.hunks.filter(hunk => Object.hasOwn(item.summaries || {}, hunk.id));
+    const scoped = scopedStep && scopedHunks(scopedStep.layer, item, file, scopedStep.diff);
+    const hunks = scoped ? scoped.hunks : file.hunks.filter(hunk => Object.hasOwn(item.summaries || {}, hunk.id));
     const changes = hunks.flatMap(hunk => hunk.rows.unified);
     const added = changes.filter(line => line.kind === 'add').length;
     const removed = changes.filter(line => line.kind === 'del').length;
-    const table = renderDiffTable(file, hunks, item.summaries);
+    const table = renderDiffTable(file, hunks, scoped ? scoped.summaries : item.summaries, layout, null, null, scoped?.all);
     // The range heading already says it when a file has one summary for its only change.
     const repeated = hunks.length && hunks.every(hunk => (item.summaries || {})[hunk.id] === item.summary);
     const summary = [!repeated && item.summary, file.note].filter(Boolean).map(escape).join(' · ');
@@ -2486,7 +2536,6 @@
     expandedViewer.open();
     renderExpandedCode();
   }
-  const expandedTests = new Set();
   function renderComponent(layer, component) {
     const active = activeComponentFile(layer, component);
     return `<section class="component-card" data-component="${escape(component.key)}"><header class="component-header" tabindex="-1"><strong>${escape([component.namespace, component.name].filter(Boolean).join('::'))}</strong><small>${pathFit(component.directory, '', true)}</small><small class="component-progress">${progressText(progress(component.items))}</small><div class="component-tabs" role="tablist" aria-label="${escape(component.name)} files">${component.items.map(item => `<button role="tab" id="tab-${layer.id}-${item.file}" aria-controls="panel-${layer.id}-${item.file}" aria-selected="${item.file === active}" tabindex="${item.file === active ? 0 : -1}" data-component-tab="${item.file}" title="${escape(files.get(item.file).path)}">${escape(files.get(item.file).path.split('/').pop())}</button>`).join('')}</div></header>${component.items.map(item => `<div role="tabpanel" id="panel-${layer.id}-${item.file}" aria-labelledby="tab-${layer.id}-${item.file}" ${item.file === active ? '' : 'hidden'}>${renderFile(item)}</div>`).join('')}</section>`;
@@ -2499,9 +2548,7 @@
         if (!component) return renderFile(section.item);
         return section.item === layer.items.find(item => component.items.includes(item)) ? renderComponent(layer, component) : '';
       }
-      const count = section.items.reduce((sum, item) => sum + Object.keys(item.summaries || {}).length, 0);
-      const panel = `${layer.id}-tests-${layer.related_tests.indexOf(section.tests)}`;
-      return `<details class="related-tests" data-test-panel="${panel}" ${expandedTests.has(panel) ? 'open' : ''}><summary><span class="related-tests-heading">${escape(section.tests.title)} <span class="badge neutral">${section.items.length} file${section.items.length === 1 ? '' : 's'} · ${count} changed range${count === 1 ? '' : 's'}</span></span><span class="related-tests-summary">${escape(section.tests.summary)}</span></summary><div class="related-tests-content">${section.items.map(renderFile).join('')}</div></details>`;
+      return section.items.map(renderFile).join('');
     }).join('');
   }
   function qaFlow(flow, index, showTitle = true) {
@@ -2931,9 +2978,23 @@
   }
 
   // On a phone the bar at the bottom has no pager, so a step ends with the way to the next one.
-  const stepEnd = index => `<footer class="step-end phone-only"><button class="btn btn-sm btn-ghost" data-step-by="-1">← ${index === 0 ? 'Overview' : 'Previous step'}</button><span>Step ${index + 1} of ${layers.length}</span><button class="btn btn-sm btn-primary" data-step-by="1" ${index + 1 === layers.length ? 'disabled' : ''}>Next step →</button></footer>`;
+  // A step ends with how much of it is reviewed and the way on: back, and the next step by its name.
+  const stepEnd = (layer, index) => {
+    const next = layers.slice(index + 1).find(inScope);
+    return `<footer class="step-end"><span class="step-progress">${progressText(progress(layer.items))} in this step</span><button class="btn btn-sm btn-ghost" data-step-by="-1">← ${index === 0 ? 'Overview' : 'Previous step'}</button>${next ? `<button class="btn btn-sm btn-primary" data-step-by="1">Next step: ${escape(next.title)} →</button>` : ''}</footer>`;
+  };
   function renderStep(layer) {
-    return `<div class="step-overview"><div class="page-intro"><div class="eyebrow">${escape(titleWithoutNumber(layer.group.title))} / Step ${layers.indexOf(layer) + 1}</div><h1>${escape(layer.title)}</h1><p class="lead">${escape(layer.summary || layer.group.summary)}</p></div><span class="step-progress badge neutral">${progressText(progress(layer.items))}</span></div><details class="context-details"><summary>Why these files belong together & what to check</summary><p>${escape(layer.group.summary)}</p>${bulletList(layer.checks)}</details>${flow(layer.flow)}${renderWalkthroughFiles(layer)}<details class="local-notes"><summary>Your notes for this step</summary><textarea id="notes" aria-label="Notes for this step" placeholder="Anything to revisit…"></textarea><small>Stored in this browser when available. Export from Review details to keep a copy.</small></details>${stepEnd(layers.indexOf(layer))}`;
+    const index = layers.indexOf(layer);
+    // Why the group's files belong together opens its first step, after what the step itself does.
+    const why = layer.summary && layer.group.summary && layers.find(other => other.group === layer.group) === layer ? ReviewTools.markdown(layer.group.summary) : '';
+    const checks = layer.checks?.length ? `<div class="step-checks"><h2>What to check</h2>${bulletList(layer.checks)}</div>` : '';
+    const diff = stepDiff();
+    const shown = scopedLayer(layer);
+    guideStops = {count: 0};
+    scopedStep = diff ? {layer, diff} : null;
+    const body = renderWalkthroughFiles(shown);
+    guideStops = null; scopedStep = null;
+    return `<div class="step-overview"><div class="page-intro"><div class="eyebrow">${escape(titleWithoutNumber(layer.group.title))} · Step ${index + 1} of ${layers.length}</div><h1>${escape(layer.title)}</h1><div class="lead">${ReviewTools.markdown(layer.summary || layer.group.summary)}${why}</div>${checks}</div></div>${flow(layer.flow)}${body}${stepEnd(shown, index)}`;
   }
 
   // What this revision changed since the one before, one file at a time like file by file: the
@@ -2966,11 +3027,23 @@
     const reviewed = current ? `<label class="file-viewed"><input type="checkbox" class="checkbox checkbox-sm checkbox-primary" data-file-viewed="${current.id}" ${fileViewed(current) ? 'checked' : ''}> <span>${viewedLabel(fileViewed(current))}</span></label>` : '';
     return `<section class="focus-reader since-reader"><header class="focus-file-header"><div class="focus-meta"><span class="focus-group"><span class="crumb-number">${sinceIndex + 1}/${count}</span><span class="crumb-group">${escape(scopeName(state.view))}</span></span><div class="focus-file-actions" role="group" aria-label="Changed sections"><button class="icon-button" data-change-step="-1" disabled aria-label="Previous changed section" title="Previous changed section">${icon('chevron-left')}</button><span id="change-position">${file.hunks.length} changes</span><button class="icon-button" data-change-step="1" ${file.hunks.length ? '' : 'disabled'} aria-label="Next changed section" title="Next changed section">${icon('chevron-right')}</button><span class="file-actions-rule" aria-hidden="true"></span><button type="button" class="icon-button" data-file-menu="${escape(file.path)}" aria-haspopup="menu" aria-expanded="false" aria-label="Options for this file" title="Options for this file">${icon('ellipsis')}</button></div></div><div class="focus-identity"><div class="current-file"><code data-path-toggle>${ReviewTools.pathParts(file.path)}</code>${words[file.state] ? `<span class="badge neutral">${words[file.state]}</span>` : ''}<span class="badge success">+${rows.filter(line => line.kind === 'add').length}</span><span class="badge blocking">−${rows.filter(line => line.kind === 'del').length}</span></div>${componentLinks}${current ? previewToggle(current) + notVisualNote(current) : ''}<div class="focus-progress-actions">${reviewed}<button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''} aria-label="Previous file">${icon('arrow-left')}<span class="focus-step-label"> Previous</span></button><button class="btn btn-sm btn-ghost" data-focus-next aria-label="Next file" ${next ? '' : 'disabled'}><span class="focus-step-label">Next file </span>${icon('arrow-right')}</button><span class="focus-count phone-only">${sinceIndex + 1} of ${count}</span></div></div></header>${!full && !file.note ? '<p class="focus-unavailable">This revision did not save the whole file. Showing only what changed.</p>' : ''}${code}${gone.length ? `<section class="since-outdated"><h3>${plural(gone.length, 'comment')} on lines this revision changed</h3>${gone.map(comment => commentCard(comment, true)).join('')}</section>` : ''}<footer class="focus-end"><span>${next ? `Next: ${escape(next.path)}` : uncommitted ? 'End of what is not committed' : 'End of the last update'}</span><button class="btn btn-sm btn-ghost phone-only" data-focus-prev ${sinceIndex === 0 ? 'disabled' : ''}>← Previous</button><button class="btn btn-sm btn-primary" data-focus-next ${next ? '' : 'disabled'}>Next file →</button></footer></section>`;
   }
+  // Reading the walkthrough, a scope's file opens in its step, read in that scope, at the file.
+  function openInStep(path, view) {
+    const file = filesByPath.get(path);
+    const diff = diffView(view);
+    const holding = layer => layer.items.some(item => item.file === file.id && stepHolds(layer, item, diff));
+    const layer = file && (layers.find(holding) || layers.find(layer => layer.items.some(item => item.file === file.id)));
+    if (!layer) return false;
+    state.scope = scopeOf(view);
+    select(layer.id);
+    document.querySelector(`#content [data-file="${file.id}"]`)?.scrollIntoView({block: 'start'});
+    return true;
+  }
   function sinceFile(index, view = diffReading() ? state.view : 'since') {
     document.body.classList.remove('navigation-open'); $('nav-toggle').setAttribute('aria-expanded', 'false');
     if (state.view !== view) history.replaceState(null, '', `#${view}`);
     state.view = view;
-    state.scope = scopeNow();
+    state.scope = scopeOf(view) || scopeNow();
     state.navFile = null;
     sinceIndex = Math.max(0, Math.min(diffView(view).files.length - 1, index));
     selectedChange = null;
@@ -3384,6 +3457,8 @@
   $('zen-exit').onclick = () => setZen(false);
 
   function render() {
+    // Reading the walkthrough, a scope's file is read in its step (one outside the walkthrough keeps its diff).
+    if (!focusMode && diffReading() && openInStep(readingFile()?.path, state.view)) return;
     stopQASequence();
     closeComments();
     document.body.classList.toggle('reading-focus', pagedReading());
@@ -3422,10 +3497,6 @@
     fitDescription();
     paintSelection();
     requestAnimationFrame(updateChangeNavigation);
-    if (layer && !fileReadingActive()) {
-      $('notes').value = state.notes[layer.id] || '';
-      $('notes').addEventListener('input', event => { state.notes[layer.id] = event.target.value; persist(); });
-    }
   }
 
   function select(view, scroll = true) {
@@ -3435,7 +3506,7 @@
     if (state.view !== view || scroll) state.navFile = null;
     if (diffView(view) && state.view !== view) sinceIndex = 0;
     state.view = view;
-    state.scope = scopeNow();
+    state.scope = scopeOf(view) || scopeNow();
     history.replaceState(null, '', `#${view}`);
     render();
     persist();
@@ -3469,9 +3540,10 @@
   function step(delta) {
     if (fileReadingActive()) { focusFile(focusIndex + delta); return; }
     if (diffReading()) { if (diffView(state.view).files[sinceIndex + delta]) sinceFile(sinceIndex + delta); return; }
-    const index = layers.findIndex(layer => layer.id === state.view);
+    const shown = layers.filter(layer => inScope(layer) || layer.id === state.view);
+    const index = shown.findIndex(layer => layer.id === state.view);
     if (index === 0 && delta < 0) return select('overview');
-    const target = layers[Math.max(0, Math.min(layers.length - 1, index + delta))];
+    const target = shown[Math.max(0, Math.min(shown.length - 1, index + delta))];
     if (target) select(target.id);
   }
   function jump(hunk, commentID) {
@@ -3523,7 +3595,7 @@
     });
     const layer = layers.find(layer => layer.id === state.view);
     const count = document.querySelector('.step-progress');
-    if (count && layer) count.textContent = progressText(progress(layer.items));
+    if (count && layer) count.textContent = `${progressText(progress(layer.items))} in this step`;
     if (layer) document.querySelectorAll('[data-component]').forEach(card => {
       const component = components(layer).find(pair => pair.key === card.dataset.component);
       card.querySelector('.component-progress').textContent = progressText(progress(component.items));
@@ -3554,11 +3626,6 @@
       persist();
       return;
     }
-    if (!panel.matches('.related-tests') || !panel.isConnected) return;
-    if (panel.open) { expandedTests.add(panel.dataset.testPanel); return; }
-    expandedTests.delete(panel.dataset.testPanel);
-    if (panel.contains(commentAnchor)) closeComments();
-    if (selection && panel.contains($(selection.hunk))) clearSelection();
   }, true);
   document.addEventListener('keydown', event => {
     if (!event.target.matches('[data-component-tab]') || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
@@ -3728,19 +3795,11 @@
       navigateFile(layer, activeComponentFile(layer, component));
       return;
     }
-    // Another scope: the list changes; a file being read stays open in it when it is there.
+    // Another scope: only the list changes. The page being read stays, and so does the open list.
     const scopeTab = event.target.closest('[data-scope]');
     if (scopeTab) {
-      const scope = scopeTab.dataset.scope;
-      const reading = state.view !== 'overview' && state.view !== 'files' ? readingFile()?.path : null;
-      state.scope = scope;
-      if (reading && scope === 'branch') {
-        const index = focusOrder.findIndex(entry => files.get(entry.file).path === reading);
-        if (focusMode && index >= 0) focusFile(index); else select('overview');
-      } else if (reading && scopeDiff(scope)) {
-        const index = scopeDiff(scope).files.findIndex(file => file.path === reading);
-        sinceFile(Math.max(0, index), scope === 'last' ? 'since' : 'uncommitted');
-      } else { renderNavigation(); persist(); }
+      state.scope = scopeTab.dataset.scope;
+      renderNavigation(); persist();
       return;
     }
     const sinceLink = event.target.closest('[data-since-file]');
@@ -3749,7 +3808,12 @@
       markViewed(file, !fileViewed(file));
       return;
     }
-    if (sinceLink) { sinceFile(Number(sinceLink.dataset.sinceFile), sinceLink.dataset.diff); return; }
+    if (sinceLink) {
+      const index = Number(sinceLink.dataset.sinceFile);
+      if (!focusMode && openInStep(diffView(sinceLink.dataset.diff).files[index]?.path, sinceLink.dataset.diff)) return;
+      sinceFile(index, sinceLink.dataset.diff);
+      return;
+    }
     const fold = event.target.closest('#navigation [data-nav-fold]');
     if (fold) {
       const keyboard = fold.matches?.(':focus-visible');
@@ -3979,8 +4043,19 @@
   applySettings();
   $('comments-toggle').onchange = event => { const scroll = $('content').scrollTop; showComments = event.target.checked; render(); $('content').scrollTop = scroll; toast(showComments ? 'Notes and comments shown in the code' : 'Notes and comments hidden. Shift+C shows them'); };
   function chooseReadingMode(enabled) {
+    // In Not committed or Last update the place carries over: the file being read opens in its step,
+    // and a step's first file in the scope opens one file at a time.
+    const scopedView = diffReading() ? state.view : null;
+    const reading = scopedView ? readingFile()?.path : null;
+    const stepLayer = !scopedView && layers.find(layer => layer.id === state.view);
+    const stepScope = stepLayer && !focusMode ? scopeDiff(scopeNow()) : null;
     focusMode = enabled;
     try { localStorage.setItem('dynamic-review:reading-mode', enabled ? 'file' : 'walkthrough'); } catch { /* Choice still applies to this page session. */ }
+    if (!enabled && reading && openInStep(reading, scopedView)) return;
+    if (enabled && stepScope) {
+      const index = stepScope.files.findIndex(other => stepLayer.items.some(item => files.get(item.file).path === other.path));
+      if (index >= 0) { sinceFile(index, scopeNow() === 'last' ? 'since' : 'uncommitted'); return; }
+    }
     if (focusMode) { const index = focusOrder.findIndex(entry => state.navFile ? entry.file === state.navFile : entry.layer.id === state.view); if (index >= 0) focusIndex = index; }
     document.body.classList.toggle('reading-focus', fileReadingActive());
     $('focus').setAttribute('aria-pressed', focusMode);
