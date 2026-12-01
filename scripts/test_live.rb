@@ -264,6 +264,13 @@ puts 'app comments: ok'
 
 # Bringing the review to the front: only running browsers are asked, and a failure says why.
 require_relative '../lib/dcr/focus'
+ENV.delete('T3CODE_THREAD_ID') # these run as if outside T3 Code, whatever runs them
+embedded = begin
+  DCR::Focus.front('http://127.0.0.1:1/', platform: 'arm64-darwin', env: {'T3CODE_THREAD_ID' => 'thread-1'}, running: ->(_) { raise 'must not look' })
+rescue ArgumentError => error
+  error.message
+end
+assert(embedded.include?("T3 Code's browser"), "In T3 Code the review is in its own browser, and no desktop browser is raised: #{embedded}")
 if RUBY_PLATFORM.include?('darwin')
   asked = []
   found = DCR::Focus.front('http://127.0.0.1:1/', running: ->(name) { ['Google Chrome', 'Arc'].include?(name) },

@@ -21,6 +21,9 @@ module DCR
     BROWSERS = ['Google Chrome', 'Google Chrome Canary', 'Chromium', 'Brave Browser', 'Microsoft Edge', 'Arc'].freeze
     # Browser windows on Linux, by their class or app id.
     BROWSER_CLASS = /chrom|brave|edge|vivaldi|opera|firefox|librewolf|zen|floorp/i
+    # Agent hosts that show the review in a browser panel of their own, beside the thread, by the
+    # variable they set in the agent's session. There is no desktop browser to raise there.
+    EMBEDDED = {'T3CODE_THREAD_ID' => "T3 Code's browser"}.freeze
 
     # Each running copy of the browser is asked by its process id, the reviewer's own first: Chrome
     # DevTools MCP and Playwright run more copies of the same app, and asking for it by name may
@@ -80,6 +83,8 @@ module DCR
 
     # Returns the browser's name, or raises ArgumentError saying why it could not be raised.
     def front(prefix, title: nil, platform: RUBY_PLATFORM, env: ENV, running: method(:running?), run: method(:osascript), command: method(:command))
+      host = EMBEDDED.find { |variable, _| !env[variable].to_s.empty? }&.last
+      raise ArgumentError, "The review is open in #{host}, beside the thread, so there is no desktop browser to raise." if host
       return mac(Array(prefix), running, run) if platform.include?('darwin')
       return linux(title, env, command) if platform.include?('linux')
       raise ArgumentError, 'Bringing the review to the front works on macOS and Linux. Tell the reviewer which tab it is in.'

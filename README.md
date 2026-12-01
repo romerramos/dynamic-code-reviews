@@ -66,6 +66,8 @@ the agent if the skill does not appear. For a single project, use the project's 
 
 ### Browser for QA
 
+In T3 Code the agent records QA in T3's own browser and needs nothing more. Elsewhere it uses browse.
+
 Optional, and recommended. [anomalyco/browse](https://github.com/anomalyco/browse) (an extension and a command, from the
 makers of OpenCode) lets the agent drive your own Chrome, signed in as you, from any agent app (Claude Code, Codex,
 OpenCode, Cursor, T3 Code and others). It is the most reliable way for the agent to open the review,
@@ -82,8 +84,8 @@ agent can use its `browse` command from the shell straight away, so nothing need
 4. Check: `browse status` says it is connected.
 
 When it is not ready, Start QA review says what is missing and offers **Install anomalyco/browse**, which
-asks your agent to do steps 2 and 3 and opens the Web Store page for step 1. Then the agent opens the
-review in a tab browse drives, and you continue there.
+asks your agent to do steps 2 and 3 and opens the Web Store page for step 1. Then press Start QA review
+again: the agent records the app in a tab of its own, so there is nothing to share or approve.
 
 **Agents installing this skill:** mention anomalyco/browse once, by that name, and ask before running anything; it changes the
 person's agent configuration.
@@ -126,9 +128,9 @@ your projects keep working.
 | --- | --- |
 | Ruby 3.1+ and Git on `PATH` | Everything. Ruby's standard library only, no gems. |
 | A browser | Reading the review. Chrome, Edge, Brave, Arc, Firefox or Safari. |
-| A browser tool for the agent: browse, or else Claude in Chrome or computer use | Opening the review in a tab the agent can also use, for QA. Optional. QA recording needs a desktop browser you can see and share; an agent app's embedded browser panel or a headless browser cannot. See [Browser for QA](#browser-for-qa). |
+| A browser tool for the agent: your agent app's own browser when it can record (T3 Code), else browse, or else Claude in Chrome or computer use | Opening the review in a tab the agent can also use, and recording QA in a tab of its own. Optional. QA video needs browse, or T3 Code's own browser; Claude in Chrome and computer use take stills only. See [Browser for QA](#browser-for-qa). |
 | browse, Chrome DevTools MCP with `--isolated --headless`, or Playwright | Screenshots of the running app as evidence. See [Browser for screenshots](#browser-for-screenshots). |
-| macOS, or Linux with Hyprland (Omarchy), Sway or X11 (`wmctrl` or `xdotool`) | Bringing the browser to the front when the review opens and when it is ready (`dcr focus`). Elsewhere the agent tells you which tab. |
+| macOS, or Linux with Hyprland (Omarchy), Sway or X11 (`wmctrl` or `xdotool`) | Bringing the browser to the front when the review opens and when it is ready (`dcr focus`). Elsewhere the agent tells you which tab. In T3 Code the review opens in T3's browser beside the thread, so nothing is raised. |
 | Tailscale | Optional. Opening reviews from your other devices. |
 | `gh`, or a GitHub or Linear connector | Optional. Reviewing a pull request with its real base and linked issues. |
 | `gh`, signed in | Optional. Posting comments and reviews to the pull request from the review page. Without it, Comment on GitHub copies the comment and opens its lines. |
@@ -207,8 +209,9 @@ their login (`--share-with`).
 
 If any of this is missing, the review simply stays local and the agent says why in one line.
 
-**What does not work remotely.** Recording a clip and Start QA review need tab sharing, which phone
-browsers do not offer; use them from a desktop browser. Bringing the window to the front only applies
+**What does not work remotely.** Recording a clip yourself needs tab sharing, which phone browsers do
+not offer; use it from a desktop browser. Start QA review works from anywhere: the agent records on its
+own computer. Bringing the window to the front only applies
 to the computer itself.
 
 **Without Tailscale.** From another computer with SSH access, forward the two ports the agent's message

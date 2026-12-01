@@ -7,13 +7,17 @@ require 'shellwords'
 require_relative 'settings'
 
 module DCR
-  # Start QA review: the reviewer has shared their tab (cut to the app) and asks the agent to record
-  # evidence for the review. The server writes the request, because only it knows the recorder
-  # folder, the review's address, the app and the comments, and it fixes the rules the agent follows.
+  # Start QA review: the reviewer asks the agent to record evidence for the review. The agent opens
+  # the app in a browser tab of its own and records it there with its browser tool, so the reviewer
+  # shares nothing and approves nothing. The server writes the request, because only it knows the
+  # recorder folder (where the clips are attached from), the app and the comments, and it fixes the
+  # rules the agent follows.
   module QARequest
     module_function
 
     DCR_BIN = File.expand_path('../../bin/dcr', __dir__)
+    # Drawn into the app's page while browse records: browse's recording shows no pointer.
+    POINTER = File.expand_path('../../live/qa-pointer.js', __dir__)
 
     # Queues the request in the series state and returns {'id' => <its thread id>}.
     # origin: the review's own address; app: the AppProxy, or nil; route: the app page it shows.
@@ -40,19 +44,21 @@ module DCR
       id = "app-qa-#{SecureRandom.hex(4)}"
       notes = notes_path(manifest.fetch('repo'))
       known = File.file?(notes) ? "Read it first: earlier QA reviews of this repository wrote down what worked." : 'There is none yet; you start it.'
+      upstream = app ? app.describe[:upstream].to_s.chomp('/') : nil
+      start = "#{upstream}#{route.to_s.empty? ? '/' : route}"
+      pointer = Shellwords.escape(POINTER)
       text = <<~TEXT
-        The reviewer pressed Start QA review. Record visual evidence for this review now, in one pass, while they watch.
+        The reviewer pressed Start QA review. Record visual evidence for this review now, in one pass, while they wait.
 
-        Where: the review is open at #{origin}/?app#overview in the reviewer's browser, and its App view shows the running app (#{app ? app.describe[:upstream] : 'no app'}), currently at #{route.to_s.empty? ? '/' : route}. The reviewer already shared that tab with the recorder, cut down to the app, so recording needs no prompt.
+        Where: open the app itself, #{upstream ? "#{start} (the app is #{upstream})" : 'the running app'}, in a browser tab of your own, and record it there. Not the review's App view and not the review's proxy: the app's own address. The reviewer shares nothing and approves nothing; the review shows them what you report with `dcr progress` until you reply.
 
-        How:
-        - Act in that very tab with your browser tool: browse first (its MCP tools, or `browse <tool> --tab <id>` and `browse execute --tab <id> --file <script.js>` from your shell), then Claude in Chrome or computer use. browse only drives tabs it opened, and Claude in Chrome only tabs in its own group: when your tool cannot reach the reviewer's tab, open the review in one it can (browse navigate '#{origin}/#overview'), reply in this thread asking the reviewer to continue in that tab and press Start QA review there, and stop; do not record another tab.
-        - Start, stop and snapshot only with the `dcr record` commands below. While they drive the recorder, the review draws your pointer and a ring on each click inside the app, at the coordinates of the input you send, so a tool that never moves the system pointer (browse, DevTools protocol, Playwright, Claude in Chrome) still records a clip a viewer can follow. A computer-use tool that moves the real pointer is shown as it is. Never add a cursor to a recording afterwards.
-        - Move to an element before clicking it (hover, then click), at a human pace, so the pointer travels the way a person's would.
-        - The app is the large pane in the middle of the App view; act inside it. Change the page with the address field at the top of the App view. Do not close the App view, reload the review or open another tab.
-        - For a step that needs the browser's Back or Forward, use the arrows at the left of the App view's address field. They move the app's own history only, never the review's, so such a step can be recorded. Never use the browser's own Back. Each arrow's tooltip names where it leads, and after one is used the status line under the app says where it went, including "the same address" when an entry repeats the one before, which a glance at the page cannot show.
-        - Between recordings the App view covers the app with a light veil saying you are preparing, so the reviewer knows nothing is being recorded yet. Clicks pass through it, and it is gone before a recording starts; ignore it.
-        - The reviewer watches that veil while you prepare, and it is all they see of your work. Before each step, and when a step takes a while, tell them in a few plain words what you are doing: #{dcr} progress #{flags} #{id} '<Looking up the seeded accounts>'. One line each, at most 160 characters, such as "Signing in as the seeded admin", "Creating 3 orders: 2 paid, 1 refunded" or "That login was rejected; checking the seeds again". Never put a password, token or other secret in it.
+        How: use the first of these your session has, and the same one for every clip.
+        - T3 Code's browser (your session has the `preview_*` tools): open the app with `preview_open` (a new tab), act with `preview_act`, and record with `preview_recording_start` and `preview_recording_stop`, which returns the clip's path. T3 draws your pointer and each click into the clip.
+        - browse (its MCP tools, or the `browse` CLI from your shell): open the app with `browse navigate`, act in that tab, and record with `browse recording <tab> start --path <item id>.mp4` and `browse recording <tab> stop`, which returns the clip's path. browse's recording shows no pointer, so draw one: after the app has loaded, and again after every page load, run #{pointer} in the tab before the next step (`browse eval <tab> "$(cat #{pointer})"`, or pass the file's text to its eval tool). It draws a pointer where your input lands and a ring on each click. Never add a cursor to a recording afterwards.
+        - Neither: take full-size PNG stills of each result instead (see "Screenshots" in the skill) and say in your reply that video needs browse.
+        - Hover an element before you click it, at a human pace, so the pointer travels the way a person's would.
+        - Before each step, and when a step takes a while, tell the reviewer in a few plain words what you are doing: #{dcr} progress #{flags} #{id} '<Looking up the seeded accounts>'. One line each, at most 160 characters, such as "Signing in as the seeded admin", "Creating 3 orders: 2 paid, 1 refunded" or "That login was rejected; checking the seeds again". It is all they see of your work. Never put a password, token or other secret in it.
+        - Close the tab you opened when you are done.
 
         Prepare first (not recorded); this is what makes the clips worth watching:
         - QA notes: #{notes} — #{known}
@@ -62,9 +68,10 @@ module DCR
 
         What: record one short clip for each item below whose behaviour a viewer can see. An issue the review only inferred is worth recording most: the clip shows whether it really happens, so record its steps and set the result to failed when it does and passed when it does not. Skip only items about code alone, and say why.
         1. Bring the app to the starting state first; that part is not recorded.
-        2. #{dcr} record --out #{out} start --name <item id>
+        2. Start recording.
         3. Do the steps at a human pace, about a second per action, and hold one second on the result.
-        4. #{dcr} record --out #{out} stop        (prints the saved file's path; `still --name <id>` saves a PNG instead)
+        4. Stop recording, then take a full-size screenshot of the result (`preview_snapshot` with save, or `browse screenshot <tab> --output <file>`).
+        5. Copy both into the recorder folder, named after the item: cp <clip> #{out}/<item id>.mp4, and cp <screenshot> #{out}/<item id>.poster.png (the clip's thumbnail in the review). A still alone goes in as #{out}/<item id>.png.
 
         Review comments:
         #{comments.empty? ? '- (none)' : comments.join("\n")}
@@ -80,7 +87,7 @@ module DCR
 
         Attach everything in one go, which saves one revision the open review offers to the reviewer. This QA review replaces the clips of any previous QA review (the reviewer's own recordings stay), so record every item worth showing now, not only what is new:
         #{dcr} evidence attach #{flags} --file <items.json>
-        items.json: [{"path": "<saved file>", "comment_id": "<review comment id, or omit>", "screenshot_id": "<screenshot id, or omit>", "title": "<a few words, at most 60 characters, such as Yearly once offer: start follows move-in>", "result": "passed or failed", "observed": "<one short sentence on what you saw>", "expected": "<only when it failed: one short sentence on what should happen instead>", "page": "<app path>"}]
+        items.json: [{"path": "#{out}/<item id>.mp4 (or .png)","comment_id": "<review comment id, or omit>", "screenshot_id": "<screenshot id, or omit>", "title": "<a few words, at most 60 characters, such as Yearly once offer: start follows move-in>", "result": "passed or failed", "observed": "<one short sentence on what you saw>", "expected": "<only when it failed: one short sentence on what should happen instead>", "page": "<app path>"}]
         A title is a line of the Overview's Evidence list: keep it short and put the detail in observed (and expected). Use a review comment's id as comment_id so the clip appears on that comment. For a comment on the app, put its id in the title and reply in that thread with what you saw.
 
         Then reply to this thread: #{dcr} reply #{flags} #{id} '<what you recorded, what you skipped and why, and the data you created>'

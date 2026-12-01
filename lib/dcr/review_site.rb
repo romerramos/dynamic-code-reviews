@@ -31,7 +31,7 @@ module DCR
       @no_app = no_app
       @on_first_view = on_first_view
       @live = LiveAPI.new(@series, evidence: method(:attach))
-      # QA records in browse: checked once now for the page, and again whenever the page asks.
+      # QA records in browse (or T3 Code's browser): checked once now for the page, and again whenever the page asks.
       @browse = browse_check if @app
     end
 
@@ -110,7 +110,12 @@ module DCR
       HTTP.html(previews.dig(key, wanted, 'html'), csp: csp(request))
     end
 
-    def browse_check(app: true) = Browse.check(app: app ? @app&.upstream&.to_s : nil)
+    # Served from a T3 Code thread, the agent records QA in T3's own browser, so browse is not needed.
+    def browse_check(app: true)
+      url = app ? @app&.upstream&.to_s : nil
+      return {'state' => 'ready', 'next_step' => nil, 'browser' => 't3', 'app' => url && Browse.answers?(url)} unless ENV['T3CODE_THREAD_ID'].to_s.empty?
+      Browse.check(app: url)
+    end
 
     def csp(request) = Page.served_csp(@app&.describe(shared: request.shared?)&.dig(:origin))
 

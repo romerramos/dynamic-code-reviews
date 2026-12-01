@@ -48,10 +48,10 @@ module DCR
     TEXT
 
     QA_RULE = <<~TEXT.strip
-      QA REQUEST. Record visual evidence in the review tab the reviewer shared, then attach it.
-      Recording needs a desktop browser the reviewer can see and share: browse (its MCP tools, or the `browse` CLI from your shell when `browse status --json` reports it connected) first, then Claude in Chrome or computer use; an agent host's embedded browser panel or a headless browser never records. Without any, do not try: reply in the QA thread that this session cannot record and that Install anomalyco/browse, beside Start QA review, sets it up, as "Which browser to use" in the skill's SKILL.md says.
+      QA REQUEST. Open the app in a browser tab of your own, record the flows there, then attach them.
+      Record with T3 Code's browser when your session has its `preview_*` tools, otherwise with browse (its MCP tools, or the `browse` CLI from your shell when `browse status --json` reports it connected). With neither, attach full-size stills and say in the QA thread that video needs browse, which Install anomalyco/browse, beside Start QA review, sets up, as "Which browser to use" in the skill's SKILL.md says.
       Give each recording a short title, a few words and at most 60 characters ("Yearly once offer: start follows move-in"), with the detail in observed.
-      You may operate the running app in that tab, run `dcr record` and `dcr evidence attach`, read files and run read-only commands. You may also add the records the flows need to the development database (through the app, or the project's seeds, factories or console run against development) and update the QA notes file the request names. Do not edit, create or delete files in the project, and do not run formatters, generators, migrations, installs or git commands that change anything. Use only development data; never record credentials or unrelated screens.
+      You may operate the running app in your tab, copy your recordings into the recorder folder, run `dcr evidence attach`, read files and run read-only commands. You may also add the records the flows need to the development database (through the app, or the project's seeds, factories or console run against development) and update the QA notes file the request names. Do not edit, create or delete files in the project, and do not run formatters, generators, migrations, installs or git commands that change anything. Use only development data; never record credentials or unrelated screens.
     TEXT
 
     # Printed when the reviewer presses Install anomalyco/browse: the one request that installs something.

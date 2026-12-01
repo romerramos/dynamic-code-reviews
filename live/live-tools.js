@@ -600,7 +600,7 @@ globalThis.LiveTools = (() => {
       }
     }
     const actions = [
-      app && item('data-try="qa" title="Your agent records the flows behind the comments, in this tab"', 'video', 'Start QA review', qaRunning ? 'Running' : ''),
+      app && item('data-try="qa" title="Your agent records the flows behind the comments, in a browser tab of its own"', 'video', 'Start QA review', qaRunning ? 'Running' : ''),
       app && browse && browse.state !== 'ready' && '<p class="dcr-try-note">QA recording needs anomalyco/browse · <button type="button" data-try="setup">Set up</button></p>',
       shots && item('data-open-shots="" aria-haspopup="dialog" title="The screenshots and recordings from the app"', 'image', 'Evidence', String(shots)),
       templates && item('data-open-previews title="The changed templates, rendered"', 'layout-template', 'Previews', `<span data-preview-short>${escape(previewsShort)}</span><span class="dcr-try-count">${plural(templates, 'template')}</span>`),

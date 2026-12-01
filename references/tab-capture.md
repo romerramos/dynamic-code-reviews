@@ -44,16 +44,19 @@ widths, **Record** and a side panel with Recordings and Comments on the app.
   title, Passed or Failed and what you saw (optionally a review comment), and
   **Save N to the review** saves all of them as one revision.
 
-- **Start QA review** (on the Overview and in the panel header): the reader shares this
-  tab once, and the agent gets a QA request through `dcr wait` naming the recorder
-  folder, the comments and the rules. It records each flow with `dcr record`, attaches
-  them with `dcr evidence attach` (one save into the revision, each clip on its comment) and reports
-  in the QA thread. While it runs, a banner in the App view tells the reader to leave the
-  tab alone; the agent's reply ends it, stops sharing and shows **QA review ready**. Each
-  QA review replaces the previous one's recordings; the reader's own recordings stay.
+- **Start QA review** (on the Overview and in the panel header) does not use this
+  recorder: the reader shares nothing, and the agent gets a QA request through `dcr wait`
+  naming the recorder folder, the comments and the rules. It opens the app in a browser
+  tab of its own (T3 Code's browser, or browse with `live/qa-pointer.js` drawing its
+  pointer), records each flow there, copies the clips into the recorder folder, attaches
+  them with `dcr evidence attach` (one save into the revision, each clip on its comment) and
+  reports in the QA thread. While it runs, a card over the App view's app shows what the agent
+  reports doing; the agent's reply ends it and shows **QA review ready**. Each QA review
+  replaces the previous one's recordings; the reader's own recordings stay.
 
-- **Browse first**: before the share prompt, Start QA review asks the server whether browse
-  is ready (`GET /api/browse`, which runs `browse status --json`). When it is not, the reader
+- **Browse first**: Start QA review first asks the server whether the agent can record
+  (`GET /api/browse`): served from a T3 Code thread it always can, in T3's browser; otherwise
+  browse must be ready (`browse status --json`). When it is not, the reader
   can install browse (a BROWSE SETUP REQUEST to the agent, through `dcr wait`) or use the
   agent's own browser anyway.
 

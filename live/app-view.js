@@ -42,9 +42,8 @@
     <header class="stage-bar">
       <div class="dcr-qa-banner" role="status" aria-live="polite" hidden>
         <span class="dcr-qa-pulse" aria-hidden="true"></span>
-        <div class="dcr-qa-text"><strong data-qa-title>Your agent is running the QA review in this tab</strong><span data-qa-detail>Please don't click or type here until it finishes. The results will appear here.</span><strong data-qa-prep data-qa-prep-title></strong><span data-qa-prep class="dcr-qa-clock" data-qa-prep-clock></span><span data-qa-prep data-qa-prep-detail></span></div>
+        <div class="dcr-qa-text"><strong data-qa-title>Your agent is running the QA review</strong><span data-qa-detail>It records the app in a browser tab of its own. The results will appear here.</span><strong data-qa-prep data-qa-prep-title></strong><span data-qa-prep class="dcr-qa-clock" data-qa-prep-clock></span><span data-qa-prep data-qa-prep-detail></span></div>
         <span class="dcr-qa-progress" data-qa-progress></span>
-        <button type="button" class="act act-secondary" data-qa-share hidden>Share this tab</button>
         <button type="button" class="act act-quiet" data-qa-stop>Stop QA review</button>
       </div>
       <div class="dcr-app-lead">
@@ -78,7 +77,7 @@
         </form>
       </div>
       <aside class="dcr-app-rail" id="dcr-app-rail" aria-labelledby="dcr-app-rail-title" hidden>
-        <header class="dcr-app-rail-head"><h3 id="dcr-app-rail-title">On this app</h3><button type="button" class="act act-quiet" data-start-qa title="Your agent records the flows behind the comments in this tab and attaches the clips">Start QA review</button><button type="button" class="act act-primary" data-rec-save hidden></button></header>
+        <header class="dcr-app-rail-head"><h3 id="dcr-app-rail-title">On this app</h3><button type="button" class="act act-quiet" data-start-qa title="Your agent records the flows behind the comments in a browser tab of its own and attaches the clips">Start QA review</button><button type="button" class="act act-primary" data-rec-save hidden></button></header>
         <ol class="dcr-app-list"></ol>
       </aside>
     </div>
@@ -92,9 +91,7 @@
   done.className = 'modal dcr-qa-done';
   done.setAttribute('aria-labelledby', 'dcr-qa-done-title');
   done.innerHTML = `<div class="modal-box"><header><span class="dcr-qa-check" aria-hidden="true"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span><div><h2 id="dcr-qa-done-title">QA review ready</h2><p data-done-summary></p></div></header>
-    <div class="dcr-qa-report" data-done-report></div>
-    <p class="dcr-qa-free">Sharing has stopped. This tab is yours again.</p>
-    <footer><button type="button" class="act act-quiet" data-done-close>Close</button><button type="button" class="act act-primary" data-done-open></button></footer></div>`;
+    <div class="dcr-qa-report" data-done-report></div>    <footer><button type="button" class="act act-quiet" data-done-close>Close</button><button type="button" class="act act-primary" data-done-open></button></footer></div>`;
   document.body.append(done);
   // QA records best in browse: before Start QA review shares the tab, the server says whether browse is
   // ready, and when it is not this says what is missing and offers to have the agent install it.
@@ -395,7 +392,7 @@
         <span class="dcr-app-row-where"><time data-at="${esc(row.at)}">${esc(time(row.at))}</time>${counted ? `<span>${counted}</span>` : ''}</span>
         ${!open && report ? `<span class="dcr-app-row-text">${esc(firstLine(report.body))}</span>` : ''}
       </button>
-      ${model?.tone === 'done' && report && qaActive !== row.id ? '' : `<p class="dcr-app-row-state"><span class="dcr-dot dcr-tone-${model?.tone || 'done'}" aria-hidden="true"></span>${esc(qaActive === row.id ? 'Running in this tab' : (model?.text || 'Finished'))}${model?.typing && qaActive === row.id ? '<span class="dcr-typing" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}</p>`}
+      ${model?.tone === 'done' && report && qaActive !== row.id ? '' : `<p class="dcr-app-row-state"><span class="dcr-dot dcr-tone-${model?.tone || 'done'}" aria-hidden="true"></span>${esc(qaActive === row.id ? "Running in your agent's tab" : (model?.text || 'Finished'))}${model?.typing && qaActive === row.id ? '<span class="dcr-typing" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}</p>`}
       ${body}</li>`;
   };
   const olderRowHTML = row => {
@@ -585,11 +582,11 @@
   setInterval(refresh, 2500);
   setInterval(() => dialog.open && dialog.querySelectorAll('time[data-at]').forEach(node => { const text = time(node.dataset.at); if (node.textContent !== text) node.textContent = text; }), 30000);
 
-  // --- a QA review in progress: the agent drives this tab --------------------------------------------
+  // --- a QA review in progress: the agent records the app in a tab of its own ------------------------
   // The QA conversation says where things are: sent (waiting for the agent), delivered (the agent is
-  // working) and answered (done). While it runs, a banner says so and the view's own controls are
-  // locked; the app stays usable, because the agent's input lands there too. When the agent's report
-  // arrives, sharing stops, the app closes and the finish window gives the tab back.
+  // working) and answered (done). While it runs, a banner and the card over the app say so, with what
+  // the agent reports doing; this tab stays the reader's. When the agent's report arrives, the app
+  // closes and the finish window opens the clips.
   const qaDoneKey = key ? `dcr-qa-done:${key}` : null;
   const qaDone = () => new Set(read(qaDoneKey, []));
   const markQaDone = id => write(qaDoneKey, [...qaDone(), id].slice(-50));
@@ -597,26 +594,26 @@
   let qaFirstLook = true, qaActive = null, latestRevision = null, latestSave = 0;
   const currentRevision = data?.review?.history?.revision || null, currentSave = data?.review?.history?.save || 0;
   const qaRequests = () => Object.entries(threads).filter(([, thread]) => thread.anchor?.kind === 'request');
-  const clipsSince = at => recs.filter(item => item.at >= at && item.driver === 'agent').length;
-  // Between recordings the agent signs in, makes data and finds its way: a band across the top of
-  // the app says so, so the wait does not look like a slow recording. Clicks pass through it, and it
-  // is gone before a recording's first frame (the recorder waits for it to paint away).
+  // The agent signs in, makes data and records in its own tab: a card over the app says so for the
+  // whole run, so the wait plainly moves. Clicks pass through it.
   const prep = $('.dcr-app-prep');
   let qaEntry = null;
-  const syncPrep = (state = recorder()?.status()) => {
+  const syncPrep = () => {
     const thread = qaEntry?.[1];
-    const show = !!thread && thread.delivery !== 'sent' && !!state?.ready && !state.recording && !state.busy;
+    const show = !!thread;
     prep.hidden = !show;
     // A theme can say it in the QA bar instead, so the app shows one thing at a time.
     dialog.classList.toggle('is-preparing', show);
     if (!show) return;
     const who = listener && tools ? tools.agentInfo(listener).name : 'Your agent';
-    const clips = clipsSince(thread.messages[0]?.at || '');
-    $('[data-prep-title]').textContent = clips ? `${who} is preparing the next recording` : `${who} is getting the app ready to record`;
+    const waiting = thread.delivery === 'sent';
+    $('[data-prep-title]').textContent = waiting ? `Waiting for ${who === 'Your agent' ? 'your agent' : who} to start the QA review` : `${who} is running the QA review`;
     // What the agent says it is doing (`dcr progress`): the newest line leads with how long it has
     // been at it, and the two before it show what it already did, so the wait plainly moves.
     const lines = (thread.progress || []).slice(-3).reverse();
-    const fallback = clips ? `${clips} ${clips === 1 ? 'recording' : 'recordings'} so far. This part is not recorded.` : 'Signing in and setting up the data the flows need. This part is not recorded.';
+    const fallback = waiting
+      ? (listening === false ? 'No agent is listening yet; it starts when your agent continues the review.' : 'It starts in a moment.')
+      : 'It records the app in a browser tab of its own and attaches the clips here. You can keep reading.';
     const detail = $('[data-prep-detail]');
     if (detail.textContent !== (lines[0]?.text || fallback)) detail.textContent = lines[0]?.text || fallback;
     $('[data-qa-prep-title]').textContent = $('[data-prep-title]').textContent;
@@ -641,44 +638,30 @@
     $('[data-prep-since]').textContent = since(prep.dataset.since);
   };
   setInterval(tickPrep, 1000);
-  window.addEventListener('qa-recorder-state', event => syncPrep(event.detail));
   const setDriving = entry => {
     qaActive = entry ? entry[0] : null;
     qaEntry = entry;
     syncPrep();
-    dialog.classList.toggle('is-agent-driving', !!entry);
     banner.hidden = !entry;
     if (!entry) return;
-    if (!dialog.open) open();
     const [, thread] = entry;
-    const sharing = recorder()?.status()?.ready;
-    const started = thread.messages[0]?.at || '';
-    const clips = clipsSince(started);
-    $('[data-qa-share]').hidden = !!sharing;
-    if (!sharing) {
-      $('[data-qa-title]').textContent = 'Sharing stopped, so your agent cannot record';
-      $('[data-qa-detail]').textContent = 'This happens when the page reloads. Share this tab again and your agent carries on.';
-    } else if (thread.delivery === 'sent') {
+    if (thread.delivery === 'sent') {
       $('[data-qa-title]').textContent = 'Waiting for your agent to start the QA review';
-      $('[data-qa-detail]').textContent = listening === false ? 'No agent is listening yet; it starts when your agent continues the review. Keep this tab open.' : 'It starts in a moment. Please leave this tab to it.';
+      $('[data-qa-detail]').textContent = listening === false ? 'No agent is listening yet; it starts when your agent continues the review.' : 'It starts in a moment.';
     } else {
-      $('[data-qa-title]').textContent = 'Your agent is running the QA review in this tab';
-      $('[data-qa-detail]').textContent = "Please don't click or type here until it finishes. The results will appear here.";
+      $('[data-qa-title]').textContent = 'Your agent is running the QA review';
+      $('[data-qa-detail]').textContent = 'It records the app in a browser tab of its own. The results will appear here.';
     }
-    $('[data-qa-progress]').textContent = clips ? `${clips} ${clips === 1 ? 'recording' : 'recordings'} so far` : '';
   };
   const finishQA = async ([id, thread]) => {
     markQaDone(id);
     setDriving(null);
-    const started = thread.messages[0]?.at || '';
-    const clips = clipsSince(started);
-    try { if (recorder()?.status()?.ready) await recorder().end(); } catch { /* already stopped */ }
     if (dialog.open) dialog.close();
     const report = [...thread.messages].reverse().find(message => message.author === 'agent');
     // The recordings are saved into the revision this page shows, which is then newer than the page.
     const newer = latestRevision && currentRevision && (latestRevision > currentRevision || (latestRevision === currentRevision && latestSave > currentSave));
     done.querySelector('[data-done-summary]').textContent = newer
-      ? `Your agent recorded ${clips || 'its'} ${clips === 1 ? 'recording' : 'recordings'} and saved them to this review, each on the comment it shows. They replace the previous QA review's recordings.`
+      ? "Your agent saved its recordings to this review, each on the comment it shows. They replace the previous QA review's recordings."
       : 'Your agent stopped before saving anything to the review. What it said:';
     // A check only when something came of it; otherwise the title says so.
     done.classList.toggle('is-empty', !newer);
@@ -715,11 +698,7 @@
     markQaDone(id);
     setDriving(null);
     try { await api('/api/message', {key, id, body: 'I stopped the QA review. Do not record anything more; reply with what you recorded so far.'}); } catch { /* the agent sees it on its next round */ }
-    try { if (recorder()?.status()?.ready) await recorder().end(); } catch { /* already stopped */ }
-    status('ok', 'QA review stopped. This tab is yours again.');
-  });
-  $('[data-qa-share]').addEventListener('click', async () => {
-    try { await recorder().connectPane(pane); evaluateQA(); } catch (error) { status('off', shareError(error)); }
+    status('ok', 'QA review stopped.');
   });
   done.querySelector('[data-done-close]').addEventListener('click', () => done.close());
 
@@ -805,7 +784,7 @@
   };
   setup.addEventListener('close', () => clearInterval(polling));
   setup.querySelector('[data-setup-cancel]').addEventListener('click', () => setup.close());
-  // Inside the reader's click, so Chrome still shows the share prompt; from the Overview the app opens first.
+  // From the Overview the app opens first, where the QA review's progress shows.
   const startFromSetup = () => { setup.close(); if (!dialog.open) open(); startQA(true); };
   setup.querySelector('[data-setup-anyway]').addEventListener('click', startFromSetup);
   setup.querySelector('[data-setup-go]').addEventListener('click', async () => {
@@ -819,27 +798,21 @@
       refresh();
     } catch (error) { setup.querySelector('[data-setup-missing]').textContent = error.message; }
   });
-  // Start QA review: the share prompt must come from the reader's own click, so it is asked here;
-  // with this tab shared, the agent can record through `dcr record` without asking again.
-  // checked: browse was found ready, or the reader chose their agent's own browser.
+  // Start QA review: the agent opens the app in a browser tab of its own and records it there, so
+  // nothing is shared or approved here. checked: a browser that records was found ready (browse, or
+  // T3 Code's own), or the reader chose their agent's browser anyway.
   const startQA = async (checked = false) => {
-    const rec = recorder();
-    if (!rec || !key) { status('off', 'This review cannot record. Serve it with dcr serve.'); return; }
+    if (!key) { status('off', 'This review cannot record. Serve it with dcr serve.'); return; }
     if (!checked && !(await checkBrowse())) { showSetup(); return; }
     try {
-      const state = rec.status();
-      if (!(state.ready && state.pane)) {
-        status('work', 'Choose this tab and Share, so your agent can record the app here.');
-        await rec.connectPane(pane);
-      }
       await api('/api/qa', {key, route});
       expanded = null;
       openRail(true);
       await refresh();
       status('ok', listening === false
-        ? 'QA review requested. No agent is listening yet; it starts when your agent continues the review. Keep this tab open.'
-        : 'Your agent is recording the review in this tab. Keep it in front and leave the pointer to it.');
-    } catch (error) { status('off', shareError(error)); }
+        ? 'QA review requested. No agent is listening yet; it starts when your agent continues the review.'
+        : 'Your agent is recording the app in a browser tab of its own. The clips will appear in this review.');
+    } catch (error) { status('off', error.message); }
   };
   $('[data-start-qa]').addEventListener('click', () => startQA());
 
@@ -874,7 +847,6 @@
   });
   // Esc first closes a comment box, then leaves Comment mode, and only then closes the app.
   dialog.addEventListener('cancel', event => {
-    if (qaActive) { event.preventDefault(); return; }
     if (picked) { event.preventDefault(); closeCompose(); }
     else if (mode === 'comment') { event.preventDefault(); setMode('browse'); }
   });

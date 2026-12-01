@@ -3,6 +3,7 @@
 ENV['DCR_FOCUS'] = '0' # never raise the reader's browser from a test
 require 'tmpdir'
 ENV['DCR_CONFIG_DIR'] = Dir.mktmpdir('dcr-config') # never touch the real user settings
+ENV.delete('T3CODE_THREAD_ID') # a T3 Code session running the tests is not the one under test
 require 'socket'
 require_relative '../lib/dcr/browse'
 require_relative '../lib/dcr/live_cli'
@@ -99,9 +100,16 @@ Dir.mktmpdir('dcr-browse-test') do |directory|
     quick = JSON.parse(get.call('/api/browse').split("\r\n\r\n", 2).last)
     assert(quick['state'] == 'ready' && quick['app'].nil?, 'Without ?app the check still waits on the app')
     puts 'PASS the served review carries the serve-time check and /api/browse checks again'
+    # Served from a T3 Code thread, the agent records in T3's own browser: browse is not needed.
+    File.write(answer, JSON.generate(unpaired))
+    ENV['T3CODE_THREAD_ID'] = 'thread-1'
+    t3 = JSON.parse(get.call('/api/browse?app=1').split("\r\n\r\n", 2).last)
+    assert(t3 == {'state' => 'ready', 'next_step' => nil, 'browser' => 't3', 'app' => true}, "Inside T3 Code the review must not ask for browse: #{t3}")
+    puts 'PASS inside T3 Code Start QA review needs no browse'
   ensure
     server.close
     listener.close
     ENV.delete('DCR_BROWSE_BIN')
+    ENV.delete('T3CODE_THREAD_ID')
   end
 end

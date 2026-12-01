@@ -22,8 +22,11 @@ module DCR
     # whose pointer the review drew from its input events.
     SOURCES = {
       'reviewer' => {who: 'the reviewer', environment: 'Recorded by the reviewer in the served review; the running build was not verified.'},
-      'agent' => {who: 'the agent', environment: "Recorded by the agent in the reviewer's shared review tab (Start QA review); the pointer is drawn from the agent's input events; the running build was not verified."}
+      'agent' => {who: 'the agent', environment: "Recorded by the agent in its own browser tab on the app (Start QA review); the pointer is drawn from the agent's input events; the running build was not verified."}
     }.freeze
+    # What an agent's recordings said before the agent recorded in its own tab, still written as is.
+    FORMER_ENVIRONMENTS = ["Recorded by the agent in the reviewer's shared review tab (Start QA review); the pointer is drawn from the agent's input events; the running build was not verified."].freeze
+    CLIP = /\.(webm|mp4)\z/ # the review's recorder saves WebM; T3 Code and browse save MP4
 
     # Several recordings from one session become one revision, not one revision each.
     # replace: :previous_qa (default for the agent) drops the last QA review's clips; :all drops every
@@ -57,7 +60,7 @@ module DCR
       # The summary and environment describe the recordings that remain, by who made them; text an
       # agent or a person wrote by hand is kept as it is.
       sources = qa['flows'].filter_map { |item| item['source'] || (agent_flow?(item) ? 'agent' : (Array(item['steps']).first.to_s.start_with?('Recorded by the reviewer') ? 'reviewer' : nil)) }.uniq.sort.reverse
-      automatic_environment = [SOURCES['reviewer'][:environment], SOURCES['agent'][:environment]]
+      automatic_environment = [SOURCES['reviewer'][:environment], SOURCES['agent'][:environment], *FORMER_ENVIRONMENTS]
       # The summary says what the evidence shows (the agent recording it is the normal case and
       # not news); only the reviewer's own recordings are named, because those are the exception.
       summary = qa['summary'].to_s.strip
@@ -71,7 +74,7 @@ module DCR
         qa['summary'] = "#{parts.join('; ')}."
       end
       environment = qa['environment'].to_s.strip
-      if environment.empty? || automatic_environment.combination(1).to_a.push(automatic_environment, automatic_environment.reverse).map { |parts| parts.join(' ') }.include?(environment)
+      if environment.empty? || (1..2).flat_map { |count| automatic_environment.permutation(count).to_a }.map { |parts| parts.join(' ') }.include?(environment)
         qa['environment'] = (sources.empty? ? [source] : sources).map { |name| SOURCES.fetch(name)[:environment] }.join(' ')
       end
 
@@ -114,10 +117,11 @@ module DCR
       flow['screenshot_id'] = shot['id'] if shot
       media = {'path' => File.basename(file), 'caption' => title}
       media['comment_id'] = comment_id unless comment_id.empty?
-      if file.end_with?('.webm')
+      if file.match?(CLIP)
         flow['motion_preview'] = media.reject { |key, _| key == 'comment_id' }
-        # The recorder saves the clip's last frame beside it; the review uses it as the thumbnail.
-        poster = file.sub(/\.webm\z/, '.poster.png')
+        # The clip's last frame, saved beside it (by the recorder, or the agent's screenshot of the
+        # result); the review uses it as the thumbnail.
+        poster = file.sub(CLIP, '.poster.png')
         flow['assets'] = [media.merge('path' => File.basename(poster), 'caption' => "#{title} (last frame)")] if File.file?(poster) && !File.symlink?(poster)
       else
         flow['assets'] = [media]
@@ -131,7 +135,7 @@ module DCR
       file = File.expand_path(path.to_s)
       inside = File.directory?(File.dirname(file)) && File.realpath(File.dirname(file)) == File.realpath(directory)
       raise ArgumentError, 'That file is not in the capture directory' unless inside && File.file?(file) && !File.symlink?(file)
-      raise ArgumentError, 'Only PNG stills and WebM clips can be attached' unless file.end_with?('.png', '.webm')
+      raise ArgumentError, 'Only PNG stills and WebM or MP4 clips can be attached' unless file.end_with?('.png') || file.match?(CLIP)
       file
     end
 

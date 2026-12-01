@@ -167,12 +167,14 @@ ReviewChecks.fixture do |root, _commit|
     queued = DCR::State.new(series_dir).pending.last
     assert(qa_id&.start_with?('app-qa-') && queued['kind'] == 'qa' && queued['thread_ids'] == [qa_id], "A QA request must be queued as its own kind: #{answer[0, 200]}")
     assert(queued['text'].include?('app-old1: on /inbox') && queued['text'].include?('The Filters button looks off'), 'Comments on the app must be listed, also ones made before anchors had a kind')
-    assert(queued['text'].include?("record --out #{captures}") && queued['text'].include?('value-note') && queued['text'].include?("reply --repo") && queued['text'].include?(qa_id), 'The QA request must name the recorder folder, the comments and its thread')
+    assert(queued['text'].include?("cp <clip> #{captures}/<item id>.mp4") && queued['text'].include?('value-note') && queued['text'].include?("reply --repo") && queued['text'].include?(qa_id), 'The QA request must name the recorder folder, the comments and its thread')
+    # The agent records the app in a tab of its own: T3 Code's browser, or browse with the review's pointer.
+    assert(queued['text'].include?('preview_recording_start') && queued['text'].include?('browse recording') && queued['text'].include?(DCR::QARequest::POINTER) && File.file?(DCR::QARequest::POINTER), 'The QA request must say how to record with T3 Code and with browse, and where the pointer script is')
+    assert(queued['text'].include?('The reviewer shares nothing and approves nothing') && !queued['text'].include?('record --out'), 'The QA request must not ask for the shared review tab or the tab recorder')
     notes = queued['text'][/QA notes: (\S+)/, 1]
     assert(notes&.start_with?(File.join(ENV['DCR_CONFIG_DIR'], 'qa-notes')) && notes == DCR::QARequest.notes_path(ReviewSeries.manifest(series_dir)['repo']), "QA notes live outside the project, one file per repository: #{notes}")
     assert(queued['text'].include?('Sign in as the right person, without guessing') && queued['text'].include?('Make the data each flow needs') && queued['text'].include?('An issue the review only inferred is worth recording most'), 'The QA request must prepare the sign-in and the data, and record inferred issues')
     assert(queued['text'].include?("progress --repo") && queued['text'].include?('Never put a password'), 'The QA request must ask the agent to say what it is doing while it prepares')
-    assert(queued['text'].include?("arrows at the left of the App view's address field"), 'The QA request must say how to go Back without leaving the review')
     printed = DCR::LiveCLI.render([queued], '--repo r --name s')
     assert(printed.start_with?('QA REQUEST.') && !printed.include?('REPLY ONLY') && printed.include?('record and attach only'), 'dcr wait must hand a QA request over as a task')
     server.close
@@ -203,6 +205,15 @@ ReviewChecks.fixture do |root, _commit|
     assert(status.success? && fresh.map { |item| item['title'] } == ['Value page, second QA review'], "Starting over must leave only the new recordings: #{err}")
     fresh_qa = DynamicReviews.extract(File.join(series_dir, 'current.html'))['review']['qa']
     assert(fresh_qa['summary'] == '1 recording, all passed.' && !fresh_qa['environment'].include?('Recorded by the reviewer'), "The QA summary must describe only the recordings that remain: #{fresh_qa.slice('summary', 'environment')}")
+    assert(fresh_qa['environment'].include?('in its own browser tab'), "Agent evidence must say where the agent recorded it: #{fresh_qa['environment']}")
+    # T3 Code and browse save MP4: the clip attaches with the agent's screenshot of its result as the thumbnail.
+    clip = File.join(captures, 'value-flow.mp4')
+    File.binwrite(clip, "\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2".b)
+    File.binwrite(File.join(captures, 'value-flow.poster.png'), PNG)
+    File.write(items, JSON.generate([{'path' => clip, 'comment_id' => 'value-note', 'title' => 'Value page in motion', 'result' => 'passed', 'observed' => 'The value shows 3.', 'page' => '/values'}]))
+    _, err, status = Open3.capture3(RbConfig.ruby, File.expand_path('../bin/dcr', __dir__), 'evidence', 'attach', '--dir', series_dir, '--file', items)
+    moving = DynamicReviews.extract(File.join(series_dir, 'current.html'))['review']['qa']['flows'].last
+    assert(status.success? && moving['motion_preview']['data_uri'].start_with?('data:video/mp4;base64,') && moving['assets'][0]['data_uri'].start_with?('data:image/png;base64,'), "An MP4 clip must attach as the motion preview, with its poster: #{err}")
     File.write(items, JSON.generate([{'path' => '/etc/hosts', 'title' => 'x', 'result' => 'passed', 'observed' => 'x'}]))
     _, err, status = Open3.capture3(RbConfig.ruby, File.expand_path('../bin/dcr', __dir__), 'evidence', 'attach', '--dir', series_dir, '--file', items)
     assert(!status.success? && err.include?('not a recorder folder'), 'Only files from a recorder folder can be attached')
