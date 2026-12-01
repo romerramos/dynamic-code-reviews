@@ -37,6 +37,15 @@ module DynamicReviews
     git(root, 'rev-parse', '--verify', '--end-of-options', "#{ref}^{commit}").strip
   end
 
+  # The branch a checkout's work leaves from: the remote's default branch (origin/HEAD, else
+  # origin/main or origin/master). Nil on that branch itself, or when there is none.
+  def self.base_branch(root)
+    ref = git(root, 'symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD', allowed: [0, 1, 128]).strip
+    ref = %w[origin/main origin/master].find { |name| !git(root, 'rev-parse', '--verify', '--quiet', "#{name}^{commit}", allowed: [0, 1, 128]).strip.empty? } if ref.empty?
+    current = git(root, 'symbolic-ref', '--quiet', '--short', 'HEAD', allowed: [0, 1, 128]).strip
+    ref unless ref.nil? || ref.empty? || ref.delete_prefix('origin/') == current
+  end
+
   # One row per context line or paired replacement. Unmatched added/deleted
   # lines have a genuinely empty cell on the other side, never a fake number.
   def self.diff_rows(hunk)
@@ -151,8 +160,12 @@ module DynamicReviews
       head = sha(root, head)
       base = git(root, 'merge-base', sha(root, base), head).strip
     elsif mode == 'uncommitted'
+      # A checkout: its branch from where it leaves its base branch, through the working tree.
+      # The page's Not committed tab shows the working tree against HEAD.
       head = sha(root, 'HEAD')
-      base = head
+      from = base || base_branch(root)
+      base = from ? git(root, 'merge-base', sha(root, from), head, allowed: [0, 1]).strip : head
+      base = head if base.empty?
     elsif mode == 'series'
       raise ArgumentError, 'Series requires its original --base' unless base
       empty_tree = git(root, 'hash-object', '-t', 'tree', '--stdin').strip
@@ -211,7 +224,7 @@ module DynamicReviews
     fingerprint = Digest::SHA256.hexdigest(JSON.generate([root, mode, base, head, files, *([paths] if paths)]))
     result = {'version' => 2, 'repo' => root, 'mode' => mode, 'base' => base, 'head' => head,
               'created' => Time.now.utc.iso8601, 'fingerprint' => fingerprint, 'files' => files}
-    result['working_tree'] = working_tree if mode == 'series'
+    result['working_tree'] = working_tree if mode == 'series' || mode == 'uncommitted'
     result['paths'] = paths if paths
     add_sources(result, working_tree: working_tree, max_bytes: max_bytes)
   end

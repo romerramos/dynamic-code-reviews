@@ -600,7 +600,7 @@ module ReviewSeries
       review.delete('history')
       if review['context_paths']
         if snapshot['mode'] == 'uncommitted'
-          fresh = DynamicReviews.collect(repo: root)
+          fresh = DynamicReviews.collect(repo: root, base: snapshot['base'])
           raise ArgumentError, 'Working code changed before recording context' unless code_key(fresh) == code_key(snapshot) && fresh['head'] == snapshot['head']
         end
         review['context'] = contexts(snapshot, review.delete('context_paths'))

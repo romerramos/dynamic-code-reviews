@@ -137,6 +137,20 @@ module ReviewChecks
         end
       end
     end
+    checks['a checkout covers its whole branch from the default branch, not only what is not committed'] = lambda do
+      fixture do |root, first|
+        DynamicReviews.git(root, 'update-ref', 'refs/remotes/origin/main', first)
+        DynamicReviews.git(root, 'symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/main')
+        DynamicReviews.git(root, 'checkout', '-q', '-b', 'feature')
+        File.write(File.join(root, 'sample.rb'), "committed\n")
+        DynamicReviews.git(root, 'commit', '-qam', 'test: commit on the branch')
+        File.write(File.join(root, 'delete.txt'), "dirty\n")
+        snapshot = DynamicReviews.collect(repo: root)
+        assert(snapshot['base'] == first && snapshot['working_tree'], "A checkout starts where its branch leaves origin/main: #{snapshot['base']}")
+        assert(snapshot['files'].map { |file| file['path'] } == %w[delete.txt sample.rb], 'A checkout shows the committed and the uncommitted files')
+        assert(DynamicReviews.collect(repo: root, base: 'HEAD')['files'].map { |file| file['path'] } == %w[delete.txt], '--base HEAD keeps only what is not committed')
+      end
+    end
     checks['validates comment ranges, hunk coverage and safe offline rendering'] = lambda do
       fixture do |root, _commit|
         File.write(File.join(root, 'sample.rb'), "</script><script>unexpected()</script>\nsecond\n")
