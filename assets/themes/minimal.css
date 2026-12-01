@@ -752,10 +752,15 @@ html[data-theme^="minimal-"]{--panel-icon-top:25px}
 @media(min-width:741px){html[data-theme^="minimal-"] body:not(.zen):not(.on-overview) .ledger-show{display:grid;position:fixed;top:var(--panel-icon-top);right:18px;z-index:45}}
 @media(min-width:741px){html[data-theme^="minimal-"] body.ledger-open:not(.zen) .ledger-show{right:calc(var(--ledger-size) + 8px)}}
 @media(min-width:741px){html[data-theme^="minimal-"] body:not(.zen) .try-show:not([hidden]){display:grid;position:fixed;top:var(--panel-icon-top);right:18px;z-index:45}}
+/* Where a panel opens as a drawer over the page (the list below 1200px, Your review below 1400px),
+   the icon beside its edge would sit on the page's text: the drawer closes from its own head instead. */
+@media(min-width:741px) and (max-width:1199px){html[data-theme^="minimal-"] body.list-open:not(.zen) .sidebar-show{display:none}html[data-theme^="minimal-"] body.list-open:not(.zen) .sidebar-hide{display:grid}}
+@media(min-width:741px) and (max-width:1399px){html[data-theme^="minimal-"] body.ledger-open:not(.zen) .ledger-show{display:none}html[data-theme^="minimal-"] body.ledger-open:not(.zen) .ledger-hide{display:grid}}
 
 /* While the agent changes the code for a comment: a thin ink trail round the bar's top card. */
 [data-theme^="minimal-"] #review-bar.is-working .bar-card{--trail-bg:var(--bar-card-bg);--trail-path:var(--bar-card-line) 0 64%,var(--ink) 97%,var(--bar-card-line);border-color:transparent;background:linear-gradient(var(--trail-bg),var(--trail-bg)) padding-box,conic-gradient(from var(--dcr-trail),var(--trail-path)) border-box;animation:dcr-trail var(--trail-time,2.4s) var(--trail-ease,linear) infinite}
 @media(prefers-reduced-motion:reduce){[data-theme^="minimal-"] #review-bar.is-working .bar-card{animation:none}}
-[data-theme^="minimal-"] .range-note code{background:var(--minimal-soft)}
+/* Code in the guide's words reads as code in both modes: a tint of the ink, never the page's own soft grey. */
+[data-theme^="minimal-"] :is(.range-note,.step-overview .lead) code{padding:1px 5px;background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink)}
 [data-theme^="minimal-"] .diff-table .hunk-gap td{background:var(--minimal-soft)}
 [data-theme^="minimal-"] .step-end{border-color:var(--line)}
