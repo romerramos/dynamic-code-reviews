@@ -513,6 +513,58 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   console.log('PASS embedded, the panel opens on the first file not committed under one bar, with one line number per row');
 }
 
+// The guide's pictures: under a note, the thing its change feeds, before and after, small; under a
+// step's opening words, its screen. A side with no screenshot takes the template preview. None of
+// them is in Seen in the app.
+{
+  const hunk = {id:'b1', old_start:2, old_count:1, new_start:2, new_count:1, rows:{unified:[{kind:'del', text:'old', old:2}, {kind:'add', text:'new', new:2}], split:[]}};
+  const model = {id:'m0', path:'app/presenters/price_presenter.rb', state:'changed', hunks:[hunk], patch:'example'};
+  const steps = [{title:'Show the price', layers:[{title:'The card shows the charges', summary:'What the step does.', items:[{file:'m0', summaries:{b1:'Explains the change.'}}]}]}];
+  const image = 'data:image/png;base64,iVBORw0KGgo=';
+  const screenshots = [
+    {id:'page-after', title:'The unit list', caption:'The rent plus every charge', paths:[model.path], step:'The card shows the charges', side:'after', data_uri:image},
+    {id:'card-after', title:'The card', caption:'The charges line under the price', paths:[model.path], hunk:'b1', side:'after', data_uri:image}];
+  const previews = [{id:'card-before', files:[model.path], status:'rendered', html:'<p>Rent only</p>', title:'The card, rent only', hunk:'b1', side:'before'}];
+  get('data').textContent = JSON.stringify({...data, snapshot:{...data.snapshot, files:[model]}, review:{...data.review, groups:steps, screenshots, previews}});
+  sandbox.location.hash = '';
+  const reading = sandbox.localStorage.getItem;
+  sandbox.localStorage.getItem = key => key === 'dynamic-review:reading-mode' ? 'walkthrough' : null;
+  vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.picturesTest = {select, seenItems};\n})();'), sandbox);
+  sandbox.picturesTest.select('g0l0');
+  const page = get('content').innerHTML;
+  const step = page.match(/<section class="pictures"[^]*?<\/section>/)?.[0] || '';
+  assert(/<strong>After<\/strong><span>The rent plus every charge<\/span>[^]*data-open-shots="step:The card shows the charges"/.test(step) && !step.includes('Before'), `The step shows its screen: ${step}`);
+  const note = page.match(/<div class="range-note">[^]*?<section class="pictures is-compact"[^]*?<\/section>/)?.[0] || '';
+  assert(note.includes('Explains the change.'), `The note's pictures sit under its words: ${page.slice(page.indexOf('range-note'), page.indexOf('range-note') + 600)}`);
+  assert(/<strong>Before<\/strong><span>The card, rent only<\/span>[^]*data-preview-id="card-before"[^]*data-open-picture="card-before"/.test(note), 'The before side is the template preview, which opens large');
+  assert(/<strong>After<\/strong><span>The charges line under the price<\/span>[^]*data-open-shots="hunk:b1" data-shot="card-after"/.test(note), 'The after side is the screenshot, opening in the viewer');
+  assert(page.indexOf('class="pictures"') < page.indexOf('Explains the change.'), 'The step\'s picture comes before the notes on the code');
+  assert.equal(sandbox.picturesTest.seenItems('').length, 0, 'The guide\'s pictures are not in Seen in the app');
+  assert.equal(JSON.stringify(sandbox.picturesTest.seenItems('hunk:b1').map(item => item.shot.id)), '["card-after"]', 'The viewer opens a note\'s screenshots');
+  sandbox.localStorage.getItem = reading;
+  console.log('PASS the guide shows a note\'s and a step\'s pictures, before and after, a screenshot or a template preview, kept out of Seen in the app');
+}
+
+// Pictures are on request: a note on a file that draws or feeds a screen offers Show me the UI;
+// a note on a file that draws nothing does not.
+{
+  const hunk = id => ({id, old_start:2, old_count:1, new_start:2, new_count:1, rows:{unified:[{kind:'del', text:'old', old:2}, {kind:'add', text:'new', new:2}], split:[]}});
+  const presenter = {id:'m0', path:'app/presenters/price_presenter.rb', state:'changed', hunks:[hunk('p1')], patch:'example'};
+  const job = {id:'m1', path:'app/jobs/price_job.rb', state:'changed', hunks:[hunk('j1')], patch:'example'};
+  const steps = [{title:'Show the price', layers:[{title:'The card shows the charges', summary:'What the step does.', items:[{file:'m0', summaries:{p1:'The presenter note.'}}, {file:'m1', summaries:{j1:'The job note.'}}]}]}];
+  get('data').textContent = JSON.stringify({...data, snapshot:{...data.snapshot, files:[presenter, job]}, review:{...data.review, groups:steps}});
+  sandbox.location.hash = '';
+  const reading = sandbox.localStorage.getItem;
+  sandbox.localStorage.getItem = key => key === 'dynamic-review:reading-mode' ? 'walkthrough' : null;
+  vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.showUITest = {select};\n})();'), sandbox);
+  sandbox.showUITest.select('g0l0');
+  const page = get('content').innerHTML;
+  assert(/The presenter note\.<\/p><button type="button" class="note-show-ui" data-show-ui="p1"/.test(page), 'A presenter\'s note offers Show me the UI');
+  assert(!page.includes('data-show-ui="j1"'), 'A note on a file that draws nothing offers no picture');
+  sandbox.localStorage.getItem = reading;
+  console.log('PASS pictures are on request: Show me the UI under a note on a file that draws or feeds a screen');
+}
+
 // Go to definition: Prism makes the ? of a Ruby predicate its own token, and the name still links to
 // the method with the ?, showing only the name's own text. The real Ruby grammar, as the page has it.
 {

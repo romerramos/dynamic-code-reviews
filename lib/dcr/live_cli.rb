@@ -514,11 +514,13 @@ module DCR
       author = agent(options, state)
       existing = ReviewSeries.with_screenshots(directory, history, review)
       shots = ReviewScreenshots.store(input.is_a?(Array) ? input : [input], snapshot: payload.fetch('snapshot'), comments: ReviewSeries.with_posted(directory, history, review),
-                                      existing: existing, directory: directory, base: file ? File.dirname(file) : Dir.pwd)
+                                      existing: existing, directory: directory, base: file ? File.dirname(file) : Dir.pwd, steps: ReviewScreenshots.step_titles(review))
       entry = history['revisions'].last
       state.post_screenshots(State.review_key(entry['fingerprint'], history['name'], entry['number']), shots.map { |shot| shot.merge({'agent' => author}.compact) })
-      on_comments, shown = shots.partition { |shot| shot['comment_id'] }
+      on_steps, shots_left = shots.partition { |shot| ReviewScreenshots.picture?(shot) }
+      on_comments, shown = shots_left.partition { |shot| shot['comment_id'] }
       where = []
+      where << "#{on_steps.length} in the guide (#{on_steps.map { |shot| "#{shot['hunk'] ? "the note on #{shot['hunk']}" : "\"#{shot['step']}\""}, #{shot['side']}" }.join('; ')})" if on_steps.any?
       where << "#{shown.length} in Seen in the app" if shown.any?
       where << "#{on_comments.length} on #{on_comments.map { |shot| shot['comment_id'] }.uniq.join(', ')}" if on_comments.any?
       puts "Posted #{shots.length == 1 ? 'the screenshot' : "#{shots.length} screenshots"} to the open review (#{where.join(', ')}); the next save of the review keeps #{shots.length == 1 ? 'it' : 'them'}."
@@ -526,8 +528,9 @@ module DCR
       fresh = ReviewScreenshots.embedded(directory, shots)
       all = existing.reject { |shot| fresh.any? { |own| own['id'] == shot['id'] } } + fresh
       told = [] # a pair in one batch is said once
-      fresh.select { |shot| shot['page'] }.each do |shot|
-        retaken = all.select { |other| other['id'] != shot['id'] && other['page'] == shot['page'] && other['data_uri'] != shot['data_uri'] }.map { |other| other['id'] } - told
+      # A step's before and after are the same page by design.
+      fresh.select { |shot| shot['page'] && !ReviewScreenshots.picture?(shot) }.each do |shot|
+        retaken = all.select { |other| other['id'] != shot['id'] && !ReviewScreenshots.picture?(other) && other['page'] == shot['page'] && other['data_uri'] != shot['data_uri'] }.map { |other| other['id'] } - told
         next if retaken.empty?
         told << shot['id']
         puts "Heads up: #{shot['id']} is a second capture of #{shot['page']}, which #{retaken.join(', ')} already #{retaken.length == 1 ? 'shows' : 'show'}. If it shows the same state, post that same image file again instead of this retake (one image posted twice appears once, with both its links); keep it only when the state differs."

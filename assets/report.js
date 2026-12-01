@@ -93,11 +93,13 @@
     const summaries = {};
     hunks.forEach(hunk => {
       const branch = file.hunks.find(candidate => !used.has(candidate.id) && Object.hasOwn(item.summaries || {}, candidate.id) && overlapping(candidate, hunk));
-      if (branch) { used.add(branch.id); summaries[hunk.id] = item.summaries[branch.id]; } else summaries[hunk.id] = '';
+      if (branch) { used.add(branch.id); summaries[hunk.id] = item.summaries[branch.id]; noteSource.set(hunk.id, branch.id); } else summaries[hunk.id] = '';
     });
     return {hunks, summaries, all: theirs.hunks};
   }
   let scopedStep = null;
+  // A change of Not committed or Last update read under a branch change's note: that change's id, for its pictures.
+  const noteSource = new Map();
   let selectedChange = null;
   const fullContextCache = new Map();
   const components = layer => ReviewTools.componentGroups(layer.items, files);
@@ -1693,7 +1695,7 @@
     const inlineNote = pagedReading() && !comment && !hunk.contextOnly;
     // The note is the caption of the code under it: its stop number where the line numbers are, its words where the code starts.
     const stop = summary && guideStops && !comment ? ++guideStops.count : null;
-    const heading = hunk.contextOnly || inlineNote ? '' : `<tr class="range-heading${summary ? '' : ' is-bare'}" id="${comment ? 'expanded-' : ''}${hunk.id}"><td colspan="${columns}">${summary ? `<div class="range-stop">${stop ? `<span class="stop-number" aria-label="Stop ${stop}">${stop}</span>` : '<span></span>'}<div class="range-note">${ReviewTools.markdown(summary)}</div></div>` : ''}</td></tr>`;
+    const heading = hunk.contextOnly || inlineNote ? '' : `<tr class="range-heading${summary ? '' : ' is-bare'}" id="${comment ? 'expanded-' : ''}${hunk.id}"><td colspan="${columns}">${summary ? `<div class="range-stop">${stop ? `<span class="stop-number" aria-label="Stop ${stop}">${stop}</span>` : '<span></span>'}<div class="range-note">${ReviewTools.markdown(summary)}${notePictures(noteSource.get(hunk.id) || hunk.id, path)}</div></div>` : ''}</td></tr>`;
     const rows = shownRows(hunk, mode).map(row => {
       if (mode === 'split') return `<tr class="code-row">${splitCells(hunk, row.old, 'old', colored, comment, path)}${splitCells(hunk, row.new, 'new', colored, comment, path)}</tr>`;
       const side = row.kind === 'del' ? 'old' : 'new';
@@ -1758,6 +1760,8 @@
     [...(review.previews || []), ...live.ready.values()].forEach(preview => {
       previewById.set(preview.id, preview);
       new Set(preview.files.flatMap(path => [path, componentSibling(path)]).filter(Boolean)).forEach(path => {
+        // A picture in the guide is its note's or step's, never a file's own preview.
+        if (preview.side) return;
         const target = preview.status === 'not_visual' ? notVisualByPath : previewsByPath;
         if (!target.has(path)) target.set(path, []);
         target.get(path).push(preview);
@@ -2591,11 +2595,14 @@
   // review recorded. A clip that replaced a screenshot stands where the screenshot stood. With a
   // scope (a comment's id) it is that comment's screenshots only.
   function seenItems(scope) {
+    // A step's pictures: its before, then its after.
+    if (/^(step|hunk):/.test(scope || '')) return placeShots(scope).map(shot => ({shot}));
     if (scope) return screenshots.filter(shot => shot.comment_id === scope && shotClip(shot) < 0).map(shot => ({shot}));
     const flows = review.qa?.flows || [];
     const placed = new Set();
     const items = [];
-    [...screenshots.filter(shot => !shot.comment_id), ...screenshots.filter(shot => shot.comment_id)].forEach(shot => {
+    // The guide's pictures belong to their note or step, not to Seen in the app.
+    [...screenshots.filter(shot => !shot.comment_id && !shot.side), ...screenshots.filter(shot => shot.comment_id)].forEach(shot => {
       const clip = shotClip(shot);
       // The same image posted twice (once for the change, once on a comment) is one thing to look at.
       const twin = clip < 0 && items.find(item => !item.flow && item.shot.data_uri === shot.data_uri);
@@ -2605,6 +2612,69 @@
     });
     flows.forEach((flow, index) => { if (!placed.has(index) && (flow.motion_preview || flow.assets?.length)) items.push({flow, index}); });
     return items;
+  }
+  // Pictures the guide uses while it explains: the same thing before the change and after it, a
+  // screenshot of the app or else a template preview. Under a note (place.hunk, the change it
+  // explains) they are small, two side by side; under a step's opening words (place.step) they take
+  // the column, except in the side panel. A press opens one large.
+  const pictureScope = place => place.hunk ? `hunk:${place.hunk}` : `step:${place.step}`;
+  const atPlace = (item, place) => !!item.side && (place.hunk ? item.hunk === place.hunk : !!place.step && item.step === place.step);
+  const placeOf = scope => scope.startsWith('hunk:') ? {hunk: scope.slice(5)} : {step: scope.slice(5)};
+  const placeShots = scope => ['before', 'after'].map(side => screenshots.find(shot => shot.side === side && atPlace(shot, placeOf(scope)))).filter(Boolean);
+  function pictures(place, compact = false) {
+    const sides = ['before', 'after'].map(side => {
+      const shot = screenshots.find(other => other.side === side && atPlace(other, place));
+      const preview = !shot && (review.previews || []).find(other => other.side === side && other.status === 'rendered' && atPlace(other, place));
+      return shot ? {side, shot} : preview ? {side, preview} : null;
+    }).filter(Boolean);
+    if (!sides.length) return '';
+    const label = {before: 'Before', after: 'After'};
+    const figures = sides.map(({side, shot, preview}) => {
+      const words = shot ? shot.caption || shot.title : preview.title || preview.note || 'Template preview';
+      const media = shot
+        ? `<button type="button" class="picture-open" data-open-shots="${escape(pictureScope(place))}" data-shot="${escape(shot.id)}" aria-haspopup="dialog" aria-label="${escape(`View ${label[side].toLowerCase()}: ${shot.title}`)}"><img loading="lazy" alt="${escape(shot.title)}" src="${escape(shot.data_uri)}"></button>`
+        : `<div class="picture-frame preview-frame"><iframe sandbox="allow-same-origin" loading="lazy" title="${escape(`${label[side]}: ${words}`)}" data-preview-id="${escape(preview.id)}"></iframe><button type="button" class="picture-expand" data-open-picture="${escape(preview.id)}" aria-haspopup="dialog" aria-label="${escape(`View ${label[side].toLowerCase()} large: ${words}`)}">${icon('maximize-2')}</button></div>`;
+      return `<figure class="picture" data-side="${side}"><figcaption><strong>${label[side]}</strong><span>${escape(words)}</span></figcaption>${media}</figure>`;
+    }).join('');
+    const page = !compact && sides.find(({shot}) => shot?.page)?.shot.page;
+    return `<section class="pictures${compact ? ' is-compact' : ''}" aria-label="How it looks"><div class="pictures-row">${figures}</div>${page ? `<p class="pictures-page">From the app at <code>${escape(page)}</code></p>` : ''}</section>`;
+  }
+  // Under a note on a file that draws a screen or feeds one: its pictures, or a button that asks your
+  // agent for them (the component the change feeds, before and after). Nothing is drawn until asked.
+  const drawsUI = path => /\.(erb|haml|slim|scss|css)$/.test(path) || /(^|\/)(components|views|presenters|helpers|decorators|mailers)\//.test(path);
+  function notePictures(id, path) {
+    const shown = pictures({hunk: id}, true);
+    if (shown || !drawsUI(path)) return shown;
+    const asked = (state.uiAsked || []).includes(id);
+    return `<button type="button" class="note-show-ui" data-show-ui="${escape(id)}" data-show-ui-path="${escape(path)}"${asked ? ' disabled' : ''}>${icon('image')}${asked ? 'Asked your agent to show it' : 'Show me the UI'}</button>`;
+  }
+  function askForUI(button) {
+    const id = button.dataset.showUi, path = button.dataset.showUiPath;
+    if (!composer.sender) { toast('Your agent answers this in a served review: open it with dcr serve'); return; }
+    const hunk = hunkFiles.get(id)?.hunks.find(other => other.id === id);
+    const at = hunk && {hunk: id, side: 'new', start: hunk.new_start, end: hunk.new_start + Math.max(hunk.new_count, 1) - 1};
+    const comment = {...(at || {general: true}), id: `mine-${crypto.randomUUID()}`, at: new Date().toISOString(), label: 'question', decoration: 'non-blocking', audience: 'agent',
+      subject: 'Show me the UI this change affects',
+      discussion: `For the note on ${path} (change ${id}): render the component or partial this change feeds, before the change and after it, and post them as this note's pictures with "hunk": "${id}" (references/previews.md, "Pictures in the guide"). Answer in a line which component it is.`};
+    state.uiAsked = [...(state.uiAsked || []), id];
+    commitComment(comment, false);
+    composer.sender(comment.id, 'ask');
+    const scroll = $('content').scrollTop; render(); $('content').scrollTop = scroll;
+  }
+  // A template preview, large, in the viewer the screenshots use.
+  function openPicture(id, anchor) {
+    const preview = previewById.get(id);
+    if (!preview) return;
+    viewerAnchor = anchor; viewerCode = null; viewerLabel = 'Preview';
+    const content = document.createElement('section');
+    content.className = 'shot-show picture-show';
+    content.tabIndex = -1;
+    content.innerHTML = `<header><p class="shot-show-count">${preview.side === 'before' ? 'Before' : 'After'} · Template preview</p><h2>${escape(preview.title || 'Preview')}</h2>${preview.note ? `<p>${escape(preview.note)}</p>` : ''}</header><div class="preview-frame"><iframe sandbox="allow-same-origin" title="${escape(preview.title || 'Preview')}"></iframe></div>`;
+    const frame = content.querySelector('iframe');
+    frame.addEventListener('load', () => fitPreview(frame));
+    frame.srcdoc = preview.html;
+    expandedViewer.setElements([{type:'inline', content, width:'min(96vw, 1100px)', height:'92vh', draggable:false}]);
+    expandedViewer.open();
   }
   const seenVideo = item => [item.flow?.motion_preview, ...(item.flow?.assets || [])].find(asset => asset?.data_uri.startsWith('data:video/'))?.data_uri || null;
   const seenImage = item => item.shot?.data_uri || (item.flow?.assets || []).filter(asset => asset.data_uri.startsWith('data:image/')).at(-1)?.data_uri || item.flow?.motion_preview?.data_uri.match(/^data:image\//)?.input || null;
@@ -3010,7 +3080,7 @@
     scopedStep = diff ? {layer, diff} : null;
     const body = renderWalkthroughFiles(shown);
     guideStops = null; scopedStep = null;
-    return `<div class="step-overview"><div class="page-intro"><div class="eyebrow">${escape(titleWithoutNumber(layer.group.title))} · Step ${index + 1} of ${layers.length}</div><h1>${escape(layer.title)}</h1><div class="lead">${ReviewTools.markdown(layer.summary || layer.group.summary)}${why}</div>${checks}</div></div>${flow(layer.flow)}${body}${stepEnd(shown, index)}`;
+    return `<div class="step-overview"><div class="page-intro"><div class="eyebrow">${escape(titleWithoutNumber(layer.group.title))} · Step ${index + 1} of ${layers.length}</div><h1>${escape(layer.title)}</h1><div class="lead">${ReviewTools.markdown(layer.summary || layer.group.summary)}${why}</div>${pictures({step: layer.title}, embedded)}${checks}</div></div>${flow(layer.flow)}${body}${stepEnd(shown, index)}`;
   }
 
   // What this revision changed since the one before, one file at a time like file by file: the
@@ -3621,6 +3691,8 @@
     if (diffView(view) && state.view !== view) sinceIndex = 0;
     state.view = view;
     state.scope = scopeOf(view) || scopeNow();
+    // A step opens with every file not yet reviewed open, whatever was folded on an earlier visit.
+    layers.find(layer => layer.id === view)?.items.forEach(item => { const file = files.get(item.file); if (file && !fileViewed(file)) delete state.fileOpen[file.path]; });
     history.replaceState(null, '', `#${view}`);
     render();
     persist();
@@ -3978,6 +4050,10 @@
       $('content').scrollTop = componentScroll.get(scrollKey(componentTab.dataset.componentTab)) ?? $('content').scrollTop;
       return;
     }
+    const show = event.target.closest('[data-show-ui]');
+    if (show) { askForUI(show); return; }
+    const large = event.target.closest('[data-open-picture]');
+    if (large) { openPicture(large.dataset.openPicture, large); return; }
     const shots = event.target.closest('[data-open-shots]');
     if (shots) { openShots(shots.dataset.openShots, shots.dataset.shot, shots, shots.dataset.seenAt); return; }
     if (event.target.closest('.shot-show') && shotShow) {

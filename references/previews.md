@@ -129,3 +129,14 @@ not survive into it. While rendering, the builder swaps them for labelled stand-
   shape SVG. `--offline` fetches nothing; a failing icon CDN only degrades to
   placeholders. The report marks every affected example “Stand-in
   assets” and states which icons/images are not final.
+
+## Pictures in the guide
+
+A note can show the component or partial its change feeds, before the change and after it, small under
+its words (SKILL.md, "Show what you explain, when words would describe it"). Render that component on
+its own, with realistic data, as an ordinary example, and add `"hunk": "<the change the note explains>"`
+and `"side": "after"` to its entry. For `"side": "before"` render the same example on the code before the
+change (turn the change's feature flag off in that example's `setup`, which is rolled back, or else use a
+runner on a worktree of the base branch) under its own id, and attach both entries with the rest. A step can take a whole screen the same
+way with `"step": "<its title>"`. A `before` preview covers no changed template and never shows as its
+file's preview; a screenshot of the same note or step and side takes its place when there is one.

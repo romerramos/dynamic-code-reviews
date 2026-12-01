@@ -61,6 +61,19 @@ Dir.mktmpdir('previews-validate') do
     true
   end
   assert(rejected_nonvisual, 'Targeted preview accepted an unreviewed file')
+  # A note's picture shows what its change feeds: a component the branch need not have changed.
+  picture_snapshot = {'files' => snapshot['files'].map { |file| file.merge('hunks' => []) } + [{'path' => 'app/presenters/price_presenter.rb', 'hunks' => [{'id' => 'h1'}]}]}
+  pictures = %w[before after].map { |side| {'id' => "card-#{side}", 'files' => ['app/components/card_component.html.erb'], 'status' => 'rendered', 'source' => 'example', 'html' => "<p>#{side}</p>", 'hunk' => 'h1', 'side' => side} }
+  ReviewPreviews.validate(pictures, picture_snapshot, full: false)
+  ReviewPreviews.validate(valid + pictures, picture_snapshot)
+  unknown = begin
+    ReviewPreviews.validate([pictures.first.merge('hunk' => 'nope')], picture_snapshot, full: false)
+    false
+  rescue ArgumentError
+    true
+  end
+  assert(unknown, 'A picture of a change the review does not have was accepted')
+  puts 'PASS a note\'s pictures may show a component the branch did not change, and cover no changed template'
   broken = lambda { |changes| [valid.first.merge(changes), valid.last] }
   [
     broken.call('id' => 'Bad id!'),

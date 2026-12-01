@@ -8,6 +8,7 @@ require 'open3'
 require 'optparse'
 require 'securerandom'
 require 'shellwords'
+require_relative 'screenshots'
 require 'set'
 require_relative 'preview_stand_ins'
 
@@ -27,7 +28,7 @@ module ReviewPreviews
     stylesheet = parse(css.map { |path| File.binread(path) }.join("\n"))
     seen = {}
     previews = spec.fetch('previews').filter_map do |preview|
-      entry = preview.slice('id', 'files', 'title', 'source', 'note', 'width')
+      entry = preview.slice('id', 'files', 'title', 'source', 'note', 'width', 'step', 'hunk', 'side')
       entry['source'] ||= 'example'
       html = rendered.dig(preview['id'], 'html')
       if preview['status'] == 'not_visual'
@@ -247,7 +248,10 @@ module ReviewPreviews
     return if previews.nil?
     raise ArgumentError, 'previews must be a list' unless previews.is_a?(Array)
     paths = snapshot.fetch('files').map { |file| file['path'] }.to_set
-    covered = previews.flat_map { |preview| Array(preview['files']) }.to_set
+    # A picture in the guide (a note's or a step's before or after) shows what a change feeds, often a
+    # template the branch did not change: it covers no changed template and may name any file.
+    pictures, previews_proper = previews.partition { |preview| ReviewScreenshots.picture?(preview) }
+    covered = previews_proper.flat_map { |preview| Array(preview['files']) }.to_set
     if !full && (covered - template_paths(snapshot).to_set).any?
       raise ArgumentError, 'Targeted previews must refer to changed visual templates'
     end
@@ -265,9 +269,10 @@ module ReviewPreviews
       raise ArgumentError, "Preview id must be letters, digits and hyphens: #{id.inspect}" unless id.match?(/\A[a-z0-9-]{1,80}\z/)
       raise ArgumentError, "Duplicate preview id #{id}" unless ids.add?(id)
       files = Array(preview['files'])
-      raise ArgumentError, "Preview #{id} must name captured files" if files.empty? || !files.all? { |path| paths.include?(path) }
+      raise ArgumentError, "Preview #{id} must name captured files" if files.empty? || !files.all? { |path| pictures.include?(preview) ? path.is_a?(String) && !path.empty? : paths.include?(path) }
       raise ArgumentError, "Preview #{id} has an unknown status" unless STATUSES.include?(preview['status'])
       raise ArgumentError, "Preview #{id} has an unknown source" unless SOURCES.include?(preview['source'] || 'example')
+      ReviewScreenshots.picture_place(preview, "Preview #{id}", hunks: snapshot.fetch('files').flat_map { |file| file.fetch('hunks').map { |hunk| hunk['id'] } }) if ReviewScreenshots.picture?(preview)
       html = preview['html']
       raise ArgumentError, "Preview #{id} must include HTML only when rendered" unless (preview['status'] == 'rendered') == html.is_a?(String)
       raise ArgumentError, "Preview #{id} contains a script" if html&.match?(/<script\b/i)

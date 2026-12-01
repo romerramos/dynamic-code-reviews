@@ -850,6 +850,37 @@ module SeriesChecks
         end
       end
     end
+    checks['a note or a step takes one picture before the change and one after, kept out of Seen in the app'] = lambda do
+      require_relative '../lib/dcr/live_cli'
+      ReviewChecks.fixture do |root, _commit|
+        Dir.mktmpdir('review-step-pictures-') do |out|
+          first = ReviewSeries.start(repo: root, name: 'pictures', report: initial(root))
+          series = File.dirname(File.dirname(first))
+          state = DCR::State.new(series)
+          File.binwrite(File.join(out, 'screen.png'), "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==".unpack1('m'))
+          post = lambda do |value|
+            File.write(File.join(out, 'shots.json'), JSON.generate(value))
+            DCR::LiveCLI.screenshot(state, {file: File.join(out, 'shots.json')}, series)
+          end
+          shot = {'path' => 'screen.png', 'title' => 'The value on the home page', 'page' => '/', 'paths' => ['sample.rb'], 'step' => 'Return a value'}
+          # Six screenshots fill Seen in the app; a step's pictures are not among them.
+          post.call((1..6).map { |number| shot.except('step').merge('id' => "seen-#{number}") } + [shot.merge('id' => 'before', 'side' => 'before'), shot.merge('id' => 'after', 'side' => 'after')])
+          posted = state.read.dig('screenshots', DCR::State.review_key(DynamicReviews.extract(first)['snapshot']['fingerprint'], 'pictures', 1))
+          assert(posted.select { |one| one['step'] }.map { |one| one.values_at('id', 'step', 'side') } == [['before', 'Return a value', 'before'], ['after', 'Return a value', 'after']], 'The step\'s pictures were not kept with their step and side')
+          rejects('A step picture with no side was posted') { post.call(shot.merge('id' => 'sideless')) }
+          rejects('A picture of a step the review does not have was posted') { post.call(shot.merge('id' => 'nowhere', 'step' => 'Nowhere', 'side' => 'after')) }
+          rejects('A second after picture of one step was posted') { post.call(shot.merge('id' => 'again', 'side' => 'after')) }
+          rejects('A picture on a step and a comment was posted') { post.call(shot.merge('id' => 'both', 'side' => 'after', 'comment_id' => 'value-note')) }
+          hid = DynamicReviews.extract(first)['snapshot']['files'].first['hunks'].first['id']
+          note = shot.except('step', 'paths').merge('id' => 'note-after', 'hunk' => hid, 'side' => 'after')
+          post.call(note)
+          assert(state.read.dig('screenshots', DCR::State.review_key(DynamicReviews.extract(first)['snapshot']['fingerprint'], 'pictures', 1)).find { |one| one['id'] == 'note-after' }.values_at('hunk', 'side', 'paths') == [hid, 'after', ['sample.rb']], 'A note\'s picture was not kept on its change, with that change\'s file')
+          rejects('A picture of a change the review does not have was posted') { post.call(note.merge('id' => 'nochange', 'hunk' => 'nope')) }
+          rejects('A picture on a note and a step was posted') { post.call(note.merge('id' => 'twoplaces', 'step' => 'Return a value')) }
+        end
+      end
+    end
+
     checks['a review served with the app is not finished without its screenshots or the reason, and the log says what ran'] = lambda do
       require_relative '../lib/dcr/live_cli'
       ReviewChecks.fixture do |root, _commit|

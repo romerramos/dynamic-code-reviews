@@ -17,7 +17,10 @@ module ReviewScreenshots
   SHOWN = 6        # on no comment, in Seen in the app
   PER_COMMENT = 3
   TYPES = {'image/png' => 'png', 'image/jpeg' => 'jpg', 'image/webp' => 'webp'}.freeze
-  FIELDS = %w[id path title caption page paths comment_id].freeze
+  FIELDS = %w[id path title caption page paths comment_id step hunk side].freeze
+  # A picture the guide shows while it explains: before the change or after it, under a note (`hunk`,
+  # the change the note explains) or under a step's opening words (`step`, its title).
+  SIDES = %w[before after].freeze
   ID = /\A[a-zA-Z0-9-]{1,60}\z/
   # A laptop viewport at 2x is 2880 wide and a tablet's 2048. A wide image narrower than this is the
   # copy a screenshot tool shrinks for the model to see (Claude's is at most 1456 wide), not a capture.
@@ -27,7 +30,7 @@ module ReviewScreenshots
   # The agent's items as records, their images saved in the series folder. comments: the review's,
   # with the posted ones. existing: the screenshots it has so far; one posted again under its id
   # replaces the earlier one. base: what a relative image path resolves against.
-  def store(items, snapshot:, comments:, existing:, directory:, base:)
+  def store(items, snapshot:, comments:, existing:, directory:, base:, steps: nil)
     raise ArgumentError, 'Give one screenshot object or an array of them' if items.empty? || !items.all?(Hash)
     changed = snapshot.fetch('files').to_h { |file| [file['id'], file['path']] }
     ranges = snapshot.fetch('files').flat_map { |file| file.fetch('hunks').map { |hunk| [hunk['id'], file['path']] } }.to_h
@@ -38,6 +41,10 @@ module ReviewScreenshots
       raise ArgumentError, 'A screenshot id is short and URL-safe' unless record['id'].is_a?(String) && record['id'].match?(ID)
       record['caption'] = text(item['caption'], 'A caption', 300) if item.key?('caption')
       record['page'] = text(item['page'], 'The app page', 500) if item.key?('page')
+      if picture?(item)
+        raise ArgumentError, "Screenshot #{record['id']} is a picture of a note or a step, or evidence on a comment, not both" if item.key?('comment_id')
+        record.merge!(picture_place(item, "Screenshot #{record['id']}", steps: steps, hunks: ranges.keys))
+      end
       paths = item['paths']
       if item.key?('comment_id')
         comment = comments.find { |entry| entry['id'] == item['comment_id'] }
@@ -45,6 +52,7 @@ module ReviewScreenshots
         record['comment_id'] = comment['id']
         paths ||= [ranges[comment['hunk']]].compact
       end
+      paths ||= [ranges[record['hunk']]].compact if record['hunk'] # a note's picture shows its change's file
       unless paths.is_a?(Array) && paths.any? && (paths - changed.values).empty?
         raise ArgumentError, "Screenshot #{record['id']} needs paths: the changed files it shows, as the review lists them"
       end
@@ -56,7 +64,9 @@ module ReviewScreenshots
     ids = records.map { |record, _| record['id'] }
     raise ArgumentError, 'A screenshot id is used twice' unless ids.uniq.length == ids.length
     all = existing.reject { |shot| ids.include?(shot['id']) } + records.map(&:first)
-    raise ArgumentError, "Seen in the app takes at most #{SHOWN} screenshots that are on no comment: choose the screens that say most, or post one again under its id to replace it" if all.count { |shot| !shot['comment_id'] } > SHOWN
+    raise ArgumentError, "Seen in the app takes at most #{SHOWN} screenshots that are on no comment: choose the screens that say most, or post one again under its id to replace it" if all.count { |shot| !shot['comment_id'] && !picture?(shot) } > SHOWN
+    twice = all.select { |shot| picture?(shot) }.group_by { |shot| [shot['hunk'] || shot['step'], shot['side']] }.find { |_, own| own.length > 1 }
+    raise ArgumentError, "#{twice[0][0]} has two #{twice[0][1]} pictures: post one again under the other's id to replace it" if twice
     raise ArgumentError, "A comment takes at most #{PER_COMMENT} screenshots" if all.select { |shot| shot['comment_id'] }.group_by { |shot| shot['comment_id'] }.values.any? { |own| own.length > PER_COMMENT }
     folder = File.join(directory, FOLDER)
     FileUtils.mkdir_p(folder, mode: 0o700)
@@ -100,6 +110,23 @@ module ReviewScreenshots
     end
   end
 
+  def picture?(item) = item.key?('step') || item.key?('hunk') || item.key?('side')
+
+  # A picture names one place (a note's change, by its hunk id, or a step, by its title) and its
+  # side. steps and hunks: what the review has, when known.
+  def picture_place(item, label, steps: nil, hunks: nil)
+    raise ArgumentError, "#{label} names its side: before or after" unless SIDES.include?(item['side'])
+    raise ArgumentError, "#{label} is under one note (hunk) or one step, not both" if item.key?('step') && item.key?('hunk')
+    if item.key?('hunk')
+      raise ArgumentError, "#{label}: no change #{item['hunk'].inspect} in this review" unless item['hunk'].is_a?(String) && (hunks.nil? || hunks.include?(item['hunk']))
+      {'hunk' => item['hunk'], 'side' => item['side']}
+    else
+      raise ArgumentError, "#{label} names the note's change (hunk) or the step it belongs to" unless item['step'].is_a?(String) && !item['step'].strip.empty?
+      raise ArgumentError, "#{label}: no step is titled \"#{item['step']}\" in this review" if steps && !steps.include?(item['step'])
+      {'step' => item['step'], 'side' => item['side']}
+    end
+  end
+
   def text(value, label, limit)
     raise ArgumentError, "#{label} is text of at most #{limit} characters" unless value.is_a?(String) && !value.strip.empty? && value.length <= limit
     value.strip
@@ -118,6 +145,8 @@ module ReviewScreenshots
     records.filter_map { |record| data_uri(directory, record)&.then { |uri| record.except('file', 'posted_at').merge('data_uri' => uri) } }
   end
 
+  def step_titles(review) = Array(review['groups']).flat_map { |group| Array(group['layers']).map { |layer| layer['title'] } }
+
   def validate(shots, snapshot, review)
     return if shots.nil?
     raise ArgumentError, 'Screenshots must be an array' unless shots.is_a?(Array) && shots.all?(Hash)
@@ -127,6 +156,7 @@ module ReviewScreenshots
       raise ArgumentError, 'A screenshot needs a short URL-safe id' unless shot['id'].is_a?(String) && shot['id'].match?(ID)
       raise ArgumentError, 'A screenshot needs a title' if shot['title'].to_s.strip.empty?
       raise ArgumentError, 'A screenshot names the changed files it shows' unless shot['paths'].is_a?(Array) && shot['paths'].any? && (shot['paths'] - paths).empty?
+      picture_place(shot, "Screenshot #{shot['id']}", steps: step_titles(review), hunks: snapshot.fetch('files').flat_map { |file| file.fetch('hunks').map { |hunk| hunk['id'] } }) if picture?(shot)
       if shot['comment_id'] && !Array(review['comments']).any? { |comment| comment['id'] == shot['comment_id'] }
         raise ArgumentError, 'A screenshot refers to an unknown review comment'
       end

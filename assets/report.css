@@ -1689,3 +1689,33 @@ dialog.modal>.modal-box{max-height:calc(100dvh - 32px)}
 .step-checks h2{margin:20px 0 6px;font-size:13px;font-weight:600}
 .step-end{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:48px;padding:20px 0;border-top:1px solid var(--line-neutral-2);color:var(--muted);font-size:13px}
 .step-end .step-progress{flex:1}
+/* The guide's pictures: the same thing before the change and after it. Under a step's opening words
+   they take the column, side by side when there is room; under a note, and in the side panel, they
+   are small, two side by side, and a press opens one large. */
+.pictures{margin:24px 0 8px}
+.pictures-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:20px;align-items:start}
+.picture{margin:0;display:flex;flex-direction:column;gap:8px;min-width:0}
+.picture figcaption{display:flex;align-items:baseline;gap:8px;color:var(--muted);font-size:12.5px;line-height:1.5}
+.picture figcaption strong{flex:none;color:var(--ink);font-weight:600}
+.picture figcaption span{min-width:0}
+.picture-open{display:block;width:100%;padding:0;border:1px solid var(--line);border-radius:calc(10px * var(--round));overflow:hidden;background:var(--surface);cursor:zoom-in}
+.picture-open img{display:block;width:100%;height:auto}
+.picture-frame{display:grid;border-radius:calc(10px * var(--round))}
+.picture-frame>*{grid-area:1/1}
+.picture-expand{align-self:start;justify-self:end;display:grid;place-items:center;width:28px;height:28px;margin:6px;padding:0;border:1px solid var(--line);border-radius:calc(7px * var(--round));background:var(--surface);color:var(--muted)}
+.picture-expand:hover{color:var(--ink)}
+.picture-expand .review-icon{width:14px;height:14px}
+.pictures-page{margin:8px 0 0;color:var(--muted);font-size:12px}
+.pictures.is-compact{margin:12px 0 4px}
+.pictures.is-compact .pictures-row{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pictures.is-compact .picture figcaption{font-size:12px}
+.pictures.is-compact .picture figcaption span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pictures.is-compact .picture-open{align-self:flex-start;width:auto;max-width:100%}
+.pictures.is-compact .picture-open img{width:auto;max-width:100%;max-height:180px}
+.pictures.is-compact .picture-frame{max-height:200px;overflow:auto}
+.picture-show .preview-frame iframe{height:auto;min-height:200px}
+/* Under a note that touches a screen: ask your agent to show it, before and after. */
+.note-show-ui{display:inline-flex;align-items:center;gap:6px;margin-top:10px;height:28px;padding:0 10px;border:1px solid var(--line);border-radius:calc(7px * var(--round));background:transparent;color:var(--muted);font-size:12.5px;font-weight:500}
+.note-show-ui:hover:not(:disabled){color:var(--ink);border-color:var(--ink-neutral-5)}
+.note-show-ui:disabled{cursor:default;border-style:dashed}
+.note-show-ui .review-icon{width:14px;height:14px}
