@@ -57,7 +57,7 @@ module DCR
     # Identifies the report UI a page was rendered with, so an older saved page can be refreshed
     # before it is served. Covers the files that make up the page, not the vendored libraries.
     def ui_version
-      files = %w[report.html.erb report.css report.js review-tools.js icon.svg].map { |name| File.join(ASSETS, name) } + theme_files + component_files
+      files = %w[report.html.erb report.css embed.css report.js review-tools.js icon.svg].map { |name| File.join(ASSETS, name) } + theme_files + component_files
       Digest::SHA256.hexdigest(files.map { |path| File.read(path) }.join("\0"))[0, 16]
     end
 
@@ -86,6 +86,8 @@ module DCR
     # both without !important.
     LAYERS = '@layer vendor, app, components;'
     def app_styles = "@layer app{\n#{File.read(File.join(ASSETS, 'report.css'))}\n}\n@layer components{\n#{component_styles}\n}"
+    # A mode over every theme (?embed, an agent app's side panel), after the themes and in no layer.
+    def mode_styles = File.read(File.join(ASSETS, 'embed.css'))
     def theme_files = (['base'] + themes).map { |name| File.join(ASSETS, 'themes', "#{name}.css") }
     # A theme's own fonts are embedded, so the saved page still needs nothing from the network.
     def theme_styles
@@ -161,7 +163,7 @@ module DCR
 
       def styles
         licenses = %w[DAISYUI-LICENSE PRISM-LICENSE lucide/LICENSE glightbox/LICENSE].map { |name| asset(File.join('vendor', name)) }.join("\n")
-        "/* Third-party licenses\n#{licenses}\n*/\n#{Page.daisyui}\n#{LAYERS}\n@layer vendor{\n#{asset('vendor/glightbox/glightbox.min.css')}\n}\n#{Page.theme_styles}\n#{Page.app_styles}"
+        "/* Third-party licenses\n#{licenses}\n*/\n#{Page.daisyui}\n#{LAYERS}\n@layer vendor{\n#{asset('vendor/glightbox/glightbox.min.css')}\n}\n#{Page.theme_styles}\n#{Page.app_styles}\n#{Page.mode_styles}"
       end
 
       def scripts
@@ -185,7 +187,7 @@ module DCR
 
       private
 
-      def styles = "#{Page.daisyui}\n#{LAYERS}\n#{Page.theme_styles}\n#{Page.app_styles}"
+      def styles = "#{Page.daisyui}\n#{LAYERS}\n#{Page.theme_styles}\n#{Page.app_styles}\n#{Page.mode_styles}"
       def name = @history['name']
       def revisions = @history['revisions']
       def latest?(entry) = entry == revisions.last

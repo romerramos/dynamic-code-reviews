@@ -43,6 +43,10 @@
   let focusMode = true;
   try { focusMode = localStorage.getItem('dynamic-review:reading-mode') !== 'walkthrough'; } catch { /* Keep the default when storage is unavailable. */ }
   const fileReadingActive = () => focusMode && layers.some(layer => layer.id === state.view);
+  // ?embed: the review in an agent app's side panel (T3 Code, Codex, Claude). One bar on top (Guide or
+  // Files, which changes, ⋯), a line saying where you are with its list, and the review's own bar at
+  // the bottom; no header, list or Your review. The diff is unified, with one line-number column.
+  const embedded = /[?&]embed(?:[=&]|$)/.test(location.search || '');
   let focusIndex = 0;
   // Since revision reads like a step in file by file: one file whole, its changes marked, with a pager.
   let sinceIndex = 0;
@@ -120,6 +124,8 @@
   const tabletLayout = matchMedia('(max-width: 1199px)');
   let layoutChoice = 'unified';
   let layout = 'unified';
+  // Embedded, a unified row keeps one line number: the old one on a removed line, else the new one.
+  const oneGutter = (row, kind) => row.replace(kind === 'del' ? /<td class="gutter[^"]*"[^>]*data-side="new"[^>]*>[\s\S]*?<\/td>/ : /<td class="gutter[^"]*"[^>]*data-side="old"[^>]*>[\s\S]*?<\/td>/, '');
   let categoryFilter = 'All';
   let selection = null;
   let editorRange = null;
@@ -1682,7 +1688,7 @@
   // A walkthrough step numbers its notes as the stops of a guide, in reading order; elsewhere they are unnumbered.
   let guideStops = null;
   function renderHunk(hunk, summary, path, mode = layout, comment = null) {
-    const columns = mode === 'split' ? 4 : 3;
+    const columns = mode === 'split' ? 4 : embedded ? 2 : 3;
     const colored = highlights(hunk, path);
     const inlineNote = pagedReading() && !comment && !hunk.contextOnly;
     // The note is the caption of the code under it: its stop number where the line numbers are, its words where the code starts.
@@ -1694,7 +1700,8 @@
       const marked = rangeClasses(hunk, 'old', row.old, comment, path) + rangeClasses(hunk, 'new', row.new, comment, path);
       const kind = row.kind === 'context' ? '' : row.kind;
       const sign = row.kind === 'del' ? '−' : row.kind === 'add' ? '+' : ' ';
-      return `<tr class="code-row"><td class="gutter ${kind}${rangeClasses(hunk,'old',row.old,comment,path)}" data-hunk="${hunk.id}" data-full-hunk="${fullAnchor(filesByPath.get(path))}" data-side="old" ${row.old !== undefined ? `data-line="${row.old}"` : ''}>${commentTrigger(hunk, 'old', row.old, comment, path)}${lineButton(hunk, 'old', row.old, comment, path)}</td><td class="gutter ${kind}${rangeClasses(hunk,'new',row.new,comment,path)}" data-hunk="${hunk.id}" data-full-hunk="${fullAnchor(filesByPath.get(path))}" data-side="new" ${row.new !== undefined ? `data-line="${row.new}"` : ''}>${commentTrigger(hunk, 'new', row.new, comment, path)}${lineButton(hunk, 'new', row.new, comment, path)}</td><td class="code ${kind}${marked}"><code><span class="sign" aria-hidden="true">${sign}</span>${colored[side].get(row[side]) || ''}</code>${row.no_newline ? '<span class="newline-marker">No newline at end of file</span>' : ''}</td></tr>`;
+      const html = `<tr class="code-row"><td class="gutter ${kind}${rangeClasses(hunk,'old',row.old,comment,path)}" data-hunk="${hunk.id}" data-full-hunk="${fullAnchor(filesByPath.get(path))}" data-side="old" ${row.old !== undefined ? `data-line="${row.old}"` : ''}>${commentTrigger(hunk, 'old', row.old, comment, path)}${lineButton(hunk, 'old', row.old, comment, path)}</td><td class="gutter ${kind}${rangeClasses(hunk,'new',row.new,comment,path)}" data-hunk="${hunk.id}" data-full-hunk="${fullAnchor(filesByPath.get(path))}" data-side="new" ${row.new !== undefined ? `data-line="${row.new}"` : ''}>${commentTrigger(hunk, 'new', row.new, comment, path)}${lineButton(hunk, 'new', row.new, comment, path)}</td><td class="code ${kind}${marked}"><code><span class="sign" aria-hidden="true">${sign}</span>${colored[side].get(row[side]) || ''}</code>${row.no_newline ? '<span class="newline-marker">No newline at end of file</span>' : ''}</td></tr>`;
+      return embedded ? oneGutter(html, row.kind) : html;
     });
     if (inlineNote) {
       const changed = row => mode === 'unified' ? row.kind !== 'context' : row.old?.kind === 'del' || row.new?.kind === 'add';
@@ -1720,7 +1727,7 @@
   function renderDiffTable(file, hunks, summaries, mode = layout, comment = null, sides = null, allHunks = file.hunks) {
     // Only changes read by their notes show the lines left out between them; a whole file shows every line.
     const gaps = !comment && !pagedReading() && Object.keys(summaries || {}).length > 0;
-    return `<div class="diff-scroll"><table class="diff-table ${mode}" aria-label="${escape(file.path)} ${mode} diff"><colgroup><col class="gutter">${mode === 'split' ? '<col><col class="gutter"><col>' : '<col class="gutter"><col>'}</colgroup><thead class="${mode === 'unified' ? 'line-number-headings' : ''}"><tr>${mode === 'split' ? `<th colspan="2">BEFORE · ${escape(sides ? sides[0] : snapshot.paths ? 'nothing' : snapshot.base.slice(0,8))}</th><th colspan="2" class="after">AFTER · ${escape(sides ? sides[1] : snapshot.mode === 'uncommitted' || snapshot.working_tree ? 'working tree' : snapshot.head.slice(0,8))}</th>` : '<th scope="col"><span>Before line number</span></th><th scope="col"><span>After line number</span></th><th scope="col"><span>Code</span></th>'}</tr></thead><tbody>${hunks.map((hunk, index) => renderHunk(hunk, summaries[hunk.id], file.path, mode, comment) + (gaps && hunks[index + 1] ? hunkGap(allHunks, hunk, hunks[index + 1], mode) : '')).join('')}</tbody></table></div>`;
+    return `<div class="diff-scroll"><table class="diff-table ${mode}" aria-label="${escape(file.path)} ${mode} diff"><colgroup><col class="gutter">${mode === 'split' ? '<col><col class="gutter"><col>' : embedded ? '<col>' : '<col class="gutter"><col>'}</colgroup><thead class="${mode === 'unified' ? 'line-number-headings' : ''}"><tr>${mode === 'split' ? `<th colspan="2">BEFORE · ${escape(sides ? sides[0] : snapshot.paths ? 'nothing' : snapshot.base.slice(0,8))}</th><th colspan="2" class="after">AFTER · ${escape(sides ? sides[1] : snapshot.mode === 'uncommitted' || snapshot.working_tree ? 'working tree' : snapshot.head.slice(0,8))}</th>` : embedded ? '<th scope="col"><span>Line number</span></th><th scope="col"><span>Code</span></th>' : '<th scope="col"><span>Before line number</span></th><th scope="col"><span>After line number</span></th><th scope="col"><span>Code</span></th>'}</tr></thead><tbody>${hunks.map((hunk, index) => renderHunk(hunk, summaries[hunk.id], file.path, mode, comment) + (gaps && hunks[index + 1] ? hunkGap(allHunks, hunk, hunks[index + 1], mode) : '')).join('')}</tbody></table></div>`;
   }
   // The lines between two shown changes of a file: unchanged, or changed in a part another step explains.
   function hunkGap(allHunks, before, after, mode) {
@@ -1729,7 +1736,7 @@
     const lines = start - end - 1;
     if (!Number.isFinite(lines) || lines <= 0) return '';
     const elsewhere = allHunks.some(hunk => hunk !== before && hunk !== after && hunk.new_start > end && hunk.new_start < start);
-    return `<tr class="hunk-gap"><td colspan="${mode === 'split' ? 4 : 3}"><span class="hunk-gap-mark" aria-hidden="true">⋯</span>${plural(lines, elsewhere ? 'line' : 'unchanged line')}${elsewhere ? ', with changes another step explains' : ''}</td></tr>`;
+    return `<tr class="hunk-gap"><td colspan="${mode === 'split' ? 4 : embedded ? 2 : 3}"><span class="hunk-gap-mark" aria-hidden="true">⋯</span>${plural(lines, elsewhere ? 'line' : 'unchanged line')}${elsewhere ? ', with changes another step explains' : ''}</td></tr>`;
   }
 
   // Template previews: static HTML the app rendered for this snapshot, shown in sandboxed,
@@ -3464,6 +3471,8 @@
   function render() {
     // Reading the walkthrough, a scope's file is read in its step (one outside the walkthrough keeps its diff).
     if (!focusMode && diffReading() && openInStep(readingFile()?.path, state.view)) return;
+    // Embedded there is no Overview or All changes: the guide opens on a step, Files on a file.
+    if (embedded && (state.view === 'overview' || state.view === 'files') && embedLand()) return;
     stopQASequence();
     closeComments();
     document.body.classList.toggle('reading-focus', pagedReading());
@@ -3502,6 +3511,102 @@
     fitDescription();
     paintSelection();
     requestAnimationFrame(updateChangeNavigation);
+    if (embedded) renderEmbed();
+  }
+
+  // --- Embedded (?embed): the bar on top, the place and its list -----------------------------------
+  const scopeView = scope => scope === 'last' ? 'since' : scope === 'uncommitted' ? 'uncommitted' : null;
+  // Which changes are read: the guide's scope, or in Files the diff being read (the branch otherwise).
+  const embedScope = () => focusMode ? scopeOf(state.view) || 'branch' : scopeNow();
+  const embedScopes = () => [
+    uncommittedView && {scope: 'uncommitted', label: 'Not committed', sub: 'Since the last commit', count: uncommittedView.files.length},
+    {scope: 'branch', label: review.history?.origin_mode === 'pr' ? 'Pull request' : 'Branch', sub: 'Everything in this review', count: files.size},
+    lastView && {scope: 'last', label: 'Last update', sub: `Revision ${review.history.revision}`, count: lastView.files.length}
+  ].filter(Boolean);
+  const groupOf = path => focusOrder.find(entry => files.get(entry.file)?.path === path)?.layer.group.title || 'Other changes';
+  // The files of what is read, in the walkthrough's order, each with how to open it.
+  function embedFiles() {
+    const view = scopeView(embedScope());
+    if (view) return diffView(view).files.map((file, index) => ({path: file.path, group: groupOf(file.path), current: state.view === view && index === sinceIndex, open: () => sinceFile(index, view)}));
+    return focusOrder.map((entry, index) => ({path: files.get(entry.file).path, group: entry.layer.group.title, current: fileReadingActive() && index === focusIndex, open: () => focusFile(index)}));
+  }
+  const guideSteps = () => layers.filter(layer => inScope(layer));
+  function embedLand() {
+    const view = scopeView(scopeNow());
+    if (focusMode && view) { sinceFile(0, view); return true; }
+    if (focusMode) { if (!focusOrder.length) return false; const next = otherUnviewed(-1); focusFile(next >= 0 ? next : 0); return true; }
+    const layer = guideSteps()[0] || layers[0];
+    if (!layer) return false;
+    select(layer.id);
+    return true;
+  }
+  let embedSheet = null; // 'place' or 'scopes' while its list is open over the page
+  let embedPicks = [];
+  const pick = run => { embedPicks.push(run); return embedPicks.length - 1; };
+  function renderEmbed() {
+    embedPicks = [];
+    const scope = embedScope(), scopes = embedScopes(), current = scopes.find(entry => entry.scope === scope) || scopes[0];
+    const list = embedFiles(), done = list.filter(file => state.viewedFiles.includes(file.path)).length;
+    let label = '', name = '', path = false;
+    if (focusMode) {
+      const at = list.findIndex(file => file.current);
+      label = `${at + 1} of ${list.length}`; name = list[at]?.path.split('/').pop() || ''; path = true;
+    } else {
+      const steps = guideSteps(), layer = layers.find(other => other.id === state.view);
+      label = `Step ${steps.indexOf(layer) + 1} of ${steps.length}`; name = layer?.title || '';
+    }
+    $('embed-bar').hidden = false;
+    $('embed-bar').innerHTML = `<div class="embed-top"><div class="embed-modes" role="group" aria-label="How to read"><button type="button" data-embed-mode="guide" aria-pressed="${!focusMode}">Guide</button><button type="button" data-embed-mode="files" aria-pressed="${focusMode}">Files</button></div>`
+      + `<button type="button" class="embed-scope" data-embed-sheet="scopes" aria-haspopup="menu" aria-expanded="${embedSheet === 'scopes'}">${escape(current.label)} <span>${current.count}</span>${icon('chevron-down')}</button><span class="embed-fill"></span>`
+      + `<button type="button" class="embed-icon" data-embed-more aria-label="Everything else" title="Everything else (⌘K)">${icon('ellipsis')}</button></div>`
+      + `<nav class="embed-where" aria-label="Where you are"><button type="button" class="embed-place" data-embed-sheet="place" aria-expanded="${embedSheet === 'place'}">${icon('layout-list')}<span class="embed-label">${escape(label)}</span><span class="embed-name${path ? ' is-path' : ''}">${escape(name)}</span>${icon(embedSheet === 'place' ? 'chevron-up' : 'chevron-down')}</button>`
+      + `<button type="button" class="embed-icon" data-embed-step="-1" aria-label="${focusMode ? 'Previous file' : 'Previous step'}">${icon('chevron-left')}</button><button type="button" class="embed-icon" data-embed-step="1" aria-label="${focusMode ? 'Next file' : 'Next step'}">${icon('chevron-right')}</button></nav>`
+      + `<div class="embed-progress" role="progressbar" aria-label="Files reviewed" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${done}"><span style="width:${list.length ? Math.round(done / list.length * 100) : 0}%"></span></div>`;
+    $('embed-sheet').hidden = !embedSheet;
+    if (!embedSheet) { $('embed-sheet').innerHTML = ''; return; }
+    const item = ({run, mark = '', text, sub = '', right = '', currentItem = false, isDone = false, mono = false}) => `<button type="button" role="menuitem" class="embed-item${isDone ? ' is-done' : ''}" data-embed-pick="${pick(run)}"${currentItem ? ' aria-current="true"' : ''}><span class="embed-mark">${mark}</span><span class="embed-text"><span${mono ? ' class="is-path"' : ''}>${escape(text)}</span>${sub ? `<small>${escape(sub)}</small>` : ''}</span><span class="embed-count">${escape(right)}</span></button>`;
+    let body = '';
+    if (embedSheet === 'scopes') body = scopes.map(entry => item({run: () => chooseEmbedScope(entry.scope), mark: entry.scope === scope ? icon('check') : '', text: entry.label, sub: entry.sub, right: String(entry.count), currentItem: entry.scope === scope})).join('');
+    else if (focusMode) {
+      const groups = [...new Set(list.map(file => file.group))];
+      body = groups.map(group => `<h3>${escape(titleWithoutNumber(group))}</h3>${list.filter(file => file.group === group).map(file => {
+        const seen = state.viewedFiles.includes(file.path);
+        return item({run: file.open, mark: seen ? icon('check') : '', text: file.path.split('/').pop(), sub: file.path.split('/').slice(0, -1).join('/'), currentItem: file.current, isDone: seen, mono: true});
+      }).join('')}`).join('');
+    } else {
+      const steps = guideSteps();
+      const groups = [...new Set(steps.map(layer => layer.group))];
+      body = groups.map(group => `<h3>${escape(titleWithoutNumber(group.title))}</h3>${steps.filter(layer => layer.group === group).map(layer => {
+        const made = progress(scopedLayer(layer).items), finished = made.total > 0 && made.viewed === made.total;
+        return item({run: () => select(layer.id), mark: finished ? icon('check') : String(steps.indexOf(layer) + 1), text: layer.title, right: `${made.viewed} / ${made.total}`, currentItem: layer.id === state.view, isDone: finished});
+      }).join('')}`).join('');
+    }
+    $('embed-sheet').innerHTML = `<div class="embed-menu${embedSheet === 'scopes' ? ' is-narrow' : ''}" role="menu">${body}</div>`;
+    $('embed-sheet').querySelector('[aria-current="true"]')?.scrollIntoView({block: 'nearest'});
+  }
+  function chooseEmbedScope(scope) {
+    const reading = readingFile()?.path;
+    state.scope = scope;
+    const view = scopeView(scope);
+    if (focusMode && view) { const index = diffView(view).files.findIndex(file => file.path === reading); sinceFile(Math.max(0, index), view); return; }
+    if (focusMode) { const index = focusOrder.findIndex(entry => files.get(entry.file).path === reading); focusFile(index >= 0 ? index : 0); return; }
+    const layer = layers.find(other => other.id === state.view);
+    select(layer && inScope(layer) ? layer.id : (guideSteps()[0] || layers[0]).id);
+  }
+  function embedClick(event) {
+    const target = event.target.closest('button');
+    if (!target) { if (event.currentTarget === $('embed-sheet')) { embedSheet = null; renderEmbed(); } return; }
+    const was = embedSheet;
+    embedSheet = null;
+    if (target.dataset.embedSheet) { embedSheet = was === target.dataset.embedSheet ? null : target.dataset.embedSheet; renderEmbed(); return; }
+    if (target.dataset.embedPick) { const run = embedPicks[Number(target.dataset.embedPick)]; renderEmbed(); run?.(); return; }
+    if (target.dataset.embedMode) {
+      const files = target.dataset.embedMode === 'files';
+      if (files !== focusMode) { state.scope = embedScope(); chooseReadingMode(files); } else renderEmbed();
+      return;
+    }
+    if (target.dataset.embedStep) { renderEmbed(); step(Number(target.dataset.embedStep)); return; }
+    if (target.hasAttribute('data-embed-more')) { renderEmbed(); openPalette(); }
   }
 
   function select(view, scroll = true) {
@@ -3583,6 +3688,7 @@
     const scroll = $('navigation').parentElement.scrollTop;
     renderNavigation();
     $('navigation').parentElement.scrollTop = scroll;
+    if (embedded) renderEmbed();
   }
   // The mark itself, on every control and card that shows it.
   function showViewed(file, viewed) {
@@ -4492,7 +4598,15 @@
         run: () => { if (!viewed) markViewed(reading, true); if (next >= 0) focusFile(next); else select('overview'); }};
     }
     if (layers.some(layer => layer.id === state.view)) return {meta: $('position').textContent, label: 'Next step', run: () => $('next').click()};
-    if (diffReading()) return {meta: '', label: '', run: null};
+    if (diffReading()) {
+      const list = diffView(state.view).files, view = state.view, file = readingFile();
+      const viewed = !!file && fileViewed(file);
+      const next = [...list.keys()].map(step => (sinceIndex + 1 + step) % list.length).find(at => at !== sinceIndex && !state.viewedFiles.includes(list[at].path));
+      const meta = `${sinceIndex + 1} of ${list.length}`;
+      if (viewed && next === undefined) return {meta, label: '', run: null};
+      return {meta, label: viewed ? 'Next file' : next !== undefined ? 'Reviewed, next file' : 'Reviewed',
+        run: () => { if (file && !viewed) markViewed(file, true); if (next !== undefined) sinceFile(next, view); else render(); }};
+    }
     const next = otherUnviewed(-1);
     if (next >= 0) return {meta: '', label: state.viewedFiles.length ? 'Continue reading' : 'Start reading', run: () => (focusMode ? focusFile(next) : select(focusOrder[next].layer.id))};
     if (finishGitHub) return {meta: '', ...finishGitHub};
@@ -4710,6 +4824,13 @@
   $('repo-label').textContent = workspace || snapshot.repo.split('/').pop();
   const scope = ReviewTools.scopeLabel(snapshot, review);
   $('scope').innerHTML = `<span class="badge neutral" title="${escape(scope)}">${escape(scope)}</span>`;
+  if (embedded) {
+    // Beside an agent's thread, what is not committed is what the agent is changing: read it first.
+    if (uncommittedView && !location.hash) state.scope = 'uncommitted';
+    $('embed-bar').addEventListener('click', embedClick);
+    $('embed-sheet').addEventListener('click', embedClick);
+    document.addEventListener('keydown', event => { if (event.key === 'Escape' && embedSheet) { embedSheet = null; renderEmbed(); } });
+  }
   let forced = null;
   try { forced = sessionStorage.getItem('dcr-land'); sessionStorage.removeItem('dcr-land'); } catch { /* opens where the reader stopped */ }
   // This tab's own note of the place is newer than what the server had time to take in before a refresh.

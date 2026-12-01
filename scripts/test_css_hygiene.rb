@@ -12,7 +12,7 @@ def assert(condition, message)
 end
 
 ROOT = File.expand_path('..', __dir__)
-SHEETS = (%w[assets/report.css live/live.css] + Dir[File.join(ROOT, 'assets/{themes,components}/*.css')].map { |path| path.delete_prefix("#{ROOT}/") }).sort
+SHEETS = (%w[assets/report.css assets/embed.css live/live.css] + Dir[File.join(ROOT, 'assets/{themes,components}/*.css')].map { |path| path.delete_prefix("#{ROOT}/") }).sort
 
 # [context, selector, declarations] for every rule, the context being its @media/@supports chain.
 def rules(css)

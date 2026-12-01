@@ -16,7 +16,7 @@
 <%- end -%>
   <title>Dynamic Code Review</title>
   <link rel="icon" type="image/svg+xml" href="<%= favicon %>">
-  <script>try{var s=JSON.parse(localStorage.getItem('dynamic-review:settings')||'{}'),d=document.documentElement;var t=<%= script_json(themes) %>,p=<%= script_json(theme_modes) %>,y=<%= script_json(theme_syntaxes) %>,n=t.indexOf(s.theme)<0?t[0]:s.theme,m=s.colorMode||p[n]||'system';m=m==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m;d.dataset.mode=m;d.dataset.theme=n+'-'+m;d.dataset.syntax=s.syntaxTheme||y[n+'-'+m]||'classic'}catch(e){}</script>
+  <script>try{var s=JSON.parse(localStorage.getItem('dynamic-review:settings')||'{}'),d=document.documentElement;var t=<%= script_json(themes) %>,p=<%= script_json(theme_modes) %>,y=<%= script_json(theme_syntaxes) %>,n=t.indexOf(s.theme)<0?t[0]:s.theme,q=location.search,h=/[?&]mode=(system|light|dark)(?:&|$)/.exec(q),m=(h&&h[1])||s.colorMode||p[n]||'system';if(/[?&]embed(?:[=&]|$)/.test(q))d.dataset.embed='';m=m==='system'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):m;d.dataset.mode=m;d.dataset.theme=n+'-'+m;d.dataset.syntax=s.syntaxTheme||y[n+'-'+m]||'classic'}catch(e){}</script>
   <style><%= styles %></style>
   <script><%= component_head %></script>
 </head>
@@ -37,6 +37,8 @@
     <button type="button" id="sidebar-show" class="sidebar-show" aria-label="Show the list" title="Show the list"></button>
     <button type="button" id="ledger-show" class="ledger-show" aria-label="Show your review" title="Show your review"></button>
     <div class="review-area">
+      <div id="embed-bar" class="embed-bar" hidden></div>
+      <div id="embed-sheet" class="embed-sheet" hidden></div>
       <div class="review-toolbar">
         <div class="toolbar-navigation"><button id="nav-toggle" class="icon-button" aria-expanded="false" aria-label="Toggle review navigation">☰</button><div class="pager"><button id="prev" class="icon-button" aria-label="Previous step">←</button><span id="position"></span><button id="next" class="icon-button" aria-label="Next step">→</button></div></div>
         <div class="toolbar-options">

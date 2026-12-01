@@ -487,6 +487,32 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   console.log('PASS reading the walkthrough, a file not committed opens in its step with that scope\'s change under its note');
 }
 
+// Embedded (?embed, an agent app's side panel): no Overview; Files opens on the first file not
+// committed, the bar on top says what is read and where, and a unified row keeps one line number.
+{
+  const hunk = (id, start) => ({id, old_start:start, old_count:1, new_start:start, new_count:1, rows:{unified:[{kind:'del', text:'removed_line', old:start}, {kind:'add', text:'added_line', new:start}], split:[]}});
+  const model = {id:'m0', path:'app/models/message.rb', state:'changed', hunks:[hunk('b1', 2)], patch:'example'};
+  const steps = [{title:'Assign messages', layers:[{title:'Assign messages', summary:'What the step does.', items:[{file:'m0', summaries:{b1:'Explains the change.'}}]}]}];
+  const uncommitted = {files:[{id:'u0', path:model.path, state:'changed', hunks:[hunk('u0h1', 2)]}]};
+  get('data').textContent = JSON.stringify({...data, snapshot:{...data.snapshot, files:[model]}, review:{...data.review, groups:steps, history:{series:'s', revision:2, uncommitted}}});
+  sandbox.location.hash = '';
+  sandbox.location.search = '?embed&mode=system';
+  const reading = sandbox.localStorage.getItem;
+  sandbox.localStorage.getItem = key => key === 'dynamic-review:reading-mode' ? 'file' : null;
+  vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.embedTest = {select, state};\n})();'), sandbox);
+  sandbox.embedTest.state.scope = 'uncommitted';
+  sandbox.embedTest.select('overview');
+  assert.equal(sandbox.embedTest.state.view, 'uncommitted', 'Embedded, Files opens on the first file not committed instead of the Overview');
+  const bar = get('embed-bar').innerHTML;
+  assert(/data-embed-mode="files" aria-pressed="true"/.test(bar) && bar.includes('Not committed') && bar.includes('1 of 1') && bar.includes('message.rb'), `The bar says Files, Not committed and the file read: ${bar}`);
+  const row = get('content').innerHTML.match(/<tr class="code-row[^"]*"[^>]*>[^]*?<\/tr>/g).find(html => html.includes('removed_line'));
+  assert.equal((row.match(/<td class="gutter/g) || []).length, 1, 'A unified row keeps one line number');
+  assert(row.includes('data-side="old"'), 'A removed line keeps its old number');
+  sandbox.location.search = '';
+  sandbox.localStorage.getItem = reading;
+  console.log('PASS embedded, the panel opens on the first file not committed under one bar, with one line number per row');
+}
+
 // Go to definition: Prism makes the ? of a Ruby predicate its own token, and the name still links to
 // the method with the ?, showing only the name's own text. The real Ruby grammar, as the page has it.
 {

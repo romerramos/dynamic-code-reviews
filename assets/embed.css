@@ -1,0 +1,49 @@
+/* ?embed: the review in an agent app's side panel. A mode over every theme, not a theme: these rules
+   are in no layer and come after the themes, so the panel's structure (no header, list, Your review
+   or panel icons) wins over a theme's placement; its look still comes from the theme's tokens.
+   One bar on top (Guide or Files, which changes, ⋯), the line saying where you are with its list
+   dropped over the code, the review's own bar at the bottom; the diff is unified with one line number. */
+.embed-bar[hidden],.embed-sheet[hidden]{display:none}
+html[data-embed] body :is(.app-header,.review-toolbar,.sidebar,#sidebar-show,#ledger-show,.try-show,#sidebar-scrim,#bar-nav,#bar-review,.skip-link){display:none}
+html[data-embed] body .workspace{display:block;height:100dvh;padding:0}
+/* The list drops over the code by sharing its grid cell, under the bar. */
+html[data-embed] body .review-area{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+html[data-embed] body .review-area>:is(.embed-bar,main#content,.embed-sheet){grid-column:1}
+html[data-embed] body .review-area>.embed-bar{grid-row:1}
+html[data-embed] body .review-area>:is(main#content,.embed-sheet){grid-row:2}
+/* A phone lets the document scroll; the panel keeps the page scrolling under its bar, as on a computer. */
+html[data-embed] body main#content{min-height:0;overflow-y:auto}
+html[data-embed] section[data-view-switch]:has(#split){display:none}
+.embed-bar{flex:none;border-bottom:1px solid var(--line);background:var(--canvas)}
+.embed-top{display:flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 10px}
+.embed-fill{flex:1}
+.embed-modes{display:flex;padding:2px;border-radius:calc(7px * var(--round));background:var(--bg-neutral-3)}
+.embed-modes button{height:24px;padding:0 10px;border:0;border-radius:calc(5px * var(--round));background:transparent;color:var(--muted);font-size:12px;font-weight:500}
+.embed-modes button[aria-pressed="true"]{background:var(--canvas);color:var(--ink)}
+.embed-scope{display:flex;align-items:center;gap:5px;height:28px;padding:0 8px;border:0;border-radius:calc(6px * var(--round));background:transparent;color:var(--ink);font-size:12.5px;font-weight:500}
+.embed-scope[aria-expanded="true"],.embed-scope:hover,.embed-place:hover,.embed-place[aria-expanded="true"],.embed-icon:hover{background:var(--bg-neutral-3)}
+.embed-scope>span{color:var(--muted);font-weight:400}
+.embed-icon{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:calc(6px * var(--round));background:transparent;color:var(--ink)}
+:is(.embed-bar,.embed-menu) .review-icon{width:15px;height:15px;flex:none}
+.embed-scope .review-icon{width:13px;height:13px;color:var(--muted)}
+.embed-where{display:flex;align-items:center;gap:4px;height:38px;padding:0 8px 0 4px}
+.embed-place{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:30px;padding:0 6px;border:0;border-radius:calc(6px * var(--round));background:transparent;color:var(--ink);font-size:13px;font-weight:500;text-align:left}
+.embed-place>.review-icon{color:var(--muted)}
+.embed-label{flex:none;color:var(--muted);font-weight:400}
+.embed-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.embed-name.is-path{font:12px var(--mono)}
+.embed-progress{height:2px;background:var(--line)}
+.embed-progress>span{display:block;height:2px;background:var(--ink)}
+.embed-sheet{z-index:35;min-height:0;padding-top:4px;background:color-mix(in srgb,var(--shade, #000) 30%,transparent)}
+.embed-menu{margin:0 8px;max-height:calc(100% - 16px);overflow-y:auto;padding:6px;border:1px solid var(--line);border-radius:calc(10px * var(--round));background:var(--canvas);box-shadow:0 16px 40px color-mix(in srgb,var(--shade, #000) 25%,transparent)}
+.embed-menu.is-narrow{width:min(300px,calc(100% - 16px))}
+.embed-menu h3{margin:10px 8px 4px;color:var(--muted);font-size:11.5px;font-weight:500;letter-spacing:0}
+.embed-item{width:100%;min-height:34px;display:flex;align-items:center;gap:10px;padding:6px 8px;border:0;border-radius:calc(6px * var(--round));background:transparent;color:var(--ink);text-align:left;font-size:13px;font-weight:400;white-space:normal}
+.embed-item:hover,.embed-item[aria-current="true"]{background:var(--bg-neutral-3)}
+.embed-item.is-done{color:var(--muted)}
+.embed-mark{flex:none;width:18px;display:flex;justify-content:flex-end;color:var(--muted);font-size:12px}
+.embed-text{flex:1;min-width:0}
+.embed-text small{display:block;color:var(--muted);font-size:11.5px}
+.embed-text .is-path{display:block;font:12px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.embed-count{flex:none;color:var(--muted);font-size:12px}
+html[data-embed] main#content{padding-inline:14px}

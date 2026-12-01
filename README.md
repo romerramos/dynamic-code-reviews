@@ -68,6 +68,10 @@ the agent if the skill does not appear. For a single project, use the project's 
 
 In T3 Code the agent records QA in T3's own browser and needs nothing more. Elsewhere it uses browse.
 
+In T3 Code the review opens beside the thread in embedded mode (`?embed`): one bar on top to switch
+between Guide and Files and to pick which changes (Not committed first), a unified diff, and T3's own
+light or dark (`?mode=system`). Add `?embed` to a review's address to read it that way in any narrow panel.
+
 Optional, and recommended. [anomalyco/browse](https://github.com/anomalyco/browse) (an extension and a command, from the
 makers of OpenCode) lets the agent drive your own Chrome, signed in as you, from any agent app (Claude Code, Codex,
 OpenCode, Cursor, T3 Code and others). It is the most reliable way for the agent to open the review,
