@@ -378,6 +378,8 @@ body.reading-focus main#content{padding-top:0}
 .current-file code{flex:0 1 auto;min-width:0;overflow-wrap:anywhere}
 .current-file .copy-file-path{margin:0;--_icon-button-pad:4px 6px;flex:none;width:auto;height:28px;min-height:28px;padding:4px 6px;font-size:11px;display:inline-flex;gap:4px}
 .copy-file-path svg{width:14px;height:14px}
+/* The reviewed mark beside the path is Minimal's; the other themes keep the labelled box. */
+.mark-file-viewed{display:none}
 .focus-identity .focus-component{margin:0;flex:none}.focus-identity .focus-component>span{display:none}
 @media(max-width:650px){
  .focus-meta{gap:6px 10px}

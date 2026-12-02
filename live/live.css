@@ -625,6 +625,8 @@ button.dcr-check{cursor:pointer}button.dcr-check:hover .dcr-check-said{text-deco
 .dcr-jev-list li button{display:flex;align-items:center;gap:10px;width:100%;padding:6px;border:0;border-radius:calc(7px * var(--round));background:transparent;color:inherit;font:12.5px/1.5 var(--mono);text-align:left;cursor:pointer}
 .dcr-jev-list li button:hover{background:var(--bg-neutral-3)}
 .dcr-jev-list .need{margin-left:auto}
+/* A file already reviewed stays in the list, struck through, so the next one is the first plain row. */
+.dcr-jev-list li.is-viewed button>span:first-child{text-decoration:line-through;color:var(--muted)}
 
 /* On a phone the pager is a bar at the bottom: what floats there floats above it. */
 @media(max-width:650px){
