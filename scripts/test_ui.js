@@ -97,6 +97,8 @@ console.log('PASS component pairs respect directory and layer boundaries without
   assert.doesNotMatch(tools.whereLine(snapshot, review, 'No tracker link here.'), /linear\.app/, 'no issue address is guessed');
   assert.match(tools.whereLine(snapshot, review, 'See https://linear.app/acme/issue/COR-18520.'), /<b>COR-1852<\/b>(?!<\/a>)/, 'a link to another issue is not this one');
   assert.doesNotMatch(tools.whereLine({mode:'uncommitted'}, {}), /<a /, 'with no pull request the line has no links');
+  const {pr_number: _number, ...unnumbered} = comparison;
+  assert.match(tools.whereLine(snapshot, {comparison: unnumbered}), new RegExp(`<a class="where-pr" href="${url}"[^>]*>PR #42`), "labels without the pull request's number still link it: its address ends in it");
   console.log('PASS the line above the title links the issue to Linear when known and the pull request to GitHub');
 
   // The line's tooltip says what kind of review this is, and the part of the plan when the agent found one.

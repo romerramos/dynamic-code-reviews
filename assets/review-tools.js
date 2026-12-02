@@ -392,7 +392,10 @@ globalThis.ReviewTools = (() => {
   // Labels belong to these exact endpoints; old labels must not describe new code.
   function comparisonLabels(snapshot, review = {}) {
     const supplied = review.comparison;
-    return supplied && supplied.base === snapshot.base && supplied.head === snapshot.head ? supplied : {};
+    if (!supplied || supplied.base !== snapshot.base || supplied.head !== snapshot.head) return {};
+    // Labels that give the pull request's address without its number still name it: the address ends in it.
+    const number = !supplied.pr_number && String(supplied.pr_url || '').match(/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/(\d+)$/)?.[1];
+    return number ? {...supplied, pr_number: Number(number)} : supplied;
   }
   const prReview = (snapshot, review = {}) => snapshot.mode === 'pr' || (snapshot.mode === 'series' && review.history?.origin_mode === 'pr');
   // The header badge: a PR's number and title when known (its title names the issue), else the scope and head.
