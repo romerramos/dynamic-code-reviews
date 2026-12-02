@@ -8,9 +8,13 @@ html[data-embed] body :is(.app-header,.review-toolbar,.sidebar,#sidebar-show,#le
 html[data-embed] body .workspace{display:block;height:100dvh;padding:0}
 /* The list drops over the code by sharing its grid cell, under the bar. */
 html[data-embed] body .review-area{height:100%;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
-html[data-embed] body .review-area>:is(.embed-bar,main#content,.embed-sheet){grid-column:1}
+html[data-embed] body .review-area>:is(.embed-bar,main#content,.embed-sheet,#ledger){grid-column:1}
 html[data-embed] body .review-area>.embed-bar{grid-row:1}
-html[data-embed] body .review-area>:is(main#content,.embed-sheet){grid-row:2}
+html[data-embed] body .review-area>:is(main#content,.embed-sheet,#ledger){grid-row:2}
+/* Review, the third pill: Your review in the code's place, the whole width; the bar on top is its header. */
+html[data-embed] body.ledger-open main#content{display:none}
+html[data-embed] body #ledger{position:static;width:auto;max-width:none;min-height:0;border:0;background:var(--canvas);box-shadow:none;animation:none}
+html[data-embed] body #ledger>:is(.ledger-resize,.ledger-head){display:none}
 /* A phone lets the document scroll; the panel keeps the page scrolling under its bar, as on a computer. */
 html[data-embed] body main#content{min-height:0;overflow-y:auto}
 html[data-embed] section[data-view-switch]:has(#split){display:none}
@@ -20,6 +24,8 @@ html[data-embed] section[data-view-switch]:has(#split){display:none}
 .embed-modes{display:flex;padding:2px;border-radius:calc(7px * var(--round));background:var(--bg-neutral-3)}
 .embed-modes button{height:24px;padding:0 10px;border:0;border-radius:calc(5px * var(--round));background:transparent;color:var(--muted);font-size:12px;font-weight:500}
 .embed-modes button[aria-pressed="true"]{background:var(--canvas);color:var(--ink)}
+.embed-modes button>span{margin-left:3px;color:var(--muted);font-weight:400}
+.embed-icon.is-quiet{color:var(--muted)}
 .embed-scope{display:flex;align-items:center;gap:5px;height:28px;padding:0 8px;border:0;border-radius:calc(6px * var(--round));background:transparent;color:var(--ink);font-size:12.5px;font-weight:500}
 .embed-scope[aria-expanded="true"],.embed-scope:hover,.embed-place:hover,.embed-place[aria-expanded="true"],.embed-icon:hover{background:var(--bg-neutral-3)}
 .embed-scope>span{color:var(--muted);font-weight:400}
@@ -47,3 +53,8 @@ html[data-embed] section[data-view-switch]:has(#split){display:none}
 .embed-text .is-path{display:block;font:12px var(--mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .embed-count{flex:none;color:var(--muted);font-size:12px}
 html[data-embed] main#content{padding-inline:14px}
+/* In a conversation the bar is its reply: one box where the bar was, in the bar's shape, with the
+   reply's own actions (GitHub, Make this change, Send). */
+html[data-embed] body:has(#ledger.dcr-in-convo) #review-bar{display:none}
+html[data-embed] #ledger .dcr-ledger>.dcr-compose{margin:8px 16px 22px;min-height:46px;padding:7px 8px 7px 12px;border-color:var(--bar-card-line,var(--line));border-radius:calc(14px * var(--round));background:var(--bar-card-bg,var(--surface));box-shadow:var(--bar-card-shadow,0 8px 28px color-mix(in srgb,var(--shade) 9%,transparent))}
+html[data-embed] #ledger .dcr-ledger>.dcr-compose textarea{font-size:14px}

@@ -3375,7 +3375,9 @@
   }
   // Open by choice; until you choose, open on a wide screen once there is something to show. Never
   // on the Overview, which lists the comments itself (ReviewTools.ledgerOpen).
-  const ledgerOpen = () => ReviewTools.ledgerOpen({view: state.view, wide: ledgerWide(), zen: !!document.body.classList.contains?.('zen'),
+  // Beside an agent's thread (?embed) Your review is the third pill and takes the whole panel.
+  let embedReview = false;
+  const ledgerOpen = () => embedded ? embedReview : ReviewTools.ledgerOpen({view: state.view, wide: ledgerWide(), zen: !!document.body.classList.contains?.('zen'),
     chosen: state.ledgerOpen, overOpen: ledgerOverOpen, filled: ledgerEntries().length > 0 || personalNotes().length > 0});
   function renderLedger() {
     const entries = ledgerEntries();
@@ -3388,6 +3390,7 @@
     $('ledger-count').hidden = !waiting;
     $('ledger-count').textContent = waiting;
     $('ledger-toggle').setAttribute('aria-label', open ? 'Hide your review' : `Show your review${waiting ? `, ${plural(waiting, 'item')}` : ''}`);
+    if (embedded && !$('embed-bar').hidden) renderEmbed(); // the Review pill's count
     if (!open) return;
     // One list, in the order things were said: your comments here, and on the served page the
     // conversations you joined and the comments on GitHub, each row drawn the same way (ledgerRow).
@@ -3440,6 +3443,7 @@
   };
 
   function setLedger(open) {
+    if (embedded) { embedReview = open; embedSheet = null; renderLedger(); renderEmbed(); queueBar(); return; }
     if (!ledgerWide() && !document.body.classList.contains?.('zen')) { ledgerOverOpen = open; renderLedger(); return; }
     state.ledgerOpen = open; persist(); renderLedger();
   }
@@ -3633,9 +3637,21 @@
       label = `Step ${steps.indexOf(layer) + 1} of ${steps.length}`; name = layer?.title || '';
     }
     $('embed-bar').hidden = false;
-    $('embed-bar').innerHTML = `<div class="embed-top"><div class="embed-modes" role="group" aria-label="How to read"><button type="button" data-embed-mode="guide" aria-pressed="${!focusMode}">Guide</button><button type="button" data-embed-mode="files" aria-pressed="${focusMode}">Files</button></div>`
+    // Review, after Guide and Files: Your review across the panel, with how much of it is still open.
+    const open = $('ledger-count').hidden ? '' : $('ledger-count').textContent;
+    const modes = `<div class="embed-modes" role="group" aria-label="What to read"><button type="button" data-embed-mode="guide" aria-pressed="${!embedReview && !focusMode}">Guide</button><button type="button" data-embed-mode="files" aria-pressed="${!embedReview && focusMode}">Files</button>`
+      + `<button type="button" data-embed-mode="review" aria-pressed="${embedReview}" aria-label="Your review${open ? `, ${open} open` : ''}">Review${open ? ` <span>${escape(open)}</span>` : ''}</button></div>`;
+    const more = `<button type="button" class="embed-icon" data-embed-more aria-label="Everything else" title="Everything else (⌘K)">${icon('ellipsis')}</button>`;
+    if (embedReview) {
+      const exportable = document.querySelector('[data-dcr-export]');
+      $('embed-bar').innerHTML = `<div class="embed-top">${modes}<span class="embed-fill"></span>${exportable ? `<button type="button" class="embed-icon is-quiet" data-embed-export aria-label="Export your review" title="Export: one offline file with your comments, the replies and any recordings">${icon('download')}</button>` : ''}${more}</div>`;
+      $('embed-sheet').hidden = true;
+      $('embed-sheet').innerHTML = '';
+      return;
+    }
+    $('embed-bar').innerHTML = `<div class="embed-top">${modes}`
       + `<button type="button" class="embed-scope" data-embed-sheet="scopes" aria-haspopup="menu" aria-expanded="${embedSheet === 'scopes'}">${escape(current.label)} <span>${current.count}</span>${icon('chevron-down')}</button><span class="embed-fill"></span>`
-      + `<button type="button" class="embed-icon" data-embed-more aria-label="Everything else" title="Everything else (⌘K)">${icon('ellipsis')}</button></div>`
+      + `${more}</div>`
       + `<nav class="embed-where" aria-label="Where you are"><button type="button" class="embed-place" data-embed-sheet="place" aria-expanded="${embedSheet === 'place'}">${icon('layout-list')}<span class="embed-label">${escape(label)}</span><span class="embed-name${path ? ' is-path' : ''}">${escape(name)}</span>${icon(embedSheet === 'place' ? 'chevron-up' : 'chevron-down')}</button>`
       + `<button type="button" class="embed-icon" data-embed-step="-1" aria-label="${focusMode ? 'Previous file' : 'Previous step'}">${icon('chevron-left')}</button><button type="button" class="embed-icon" data-embed-step="1" aria-label="${focusMode ? 'Next file' : 'Next step'}">${icon('chevron-right')}</button></nav>`
       + `<div class="embed-progress" role="progressbar" aria-label="Files reviewed" aria-valuemin="0" aria-valuemax="${list.length}" aria-valuenow="${done}"><span style="width:${list.length ? Math.round(done / list.length * 100) : 0}%"></span></div>`;
@@ -3677,11 +3693,14 @@
     embedSheet = null;
     if (target.dataset.embedSheet) { embedSheet = was === target.dataset.embedSheet ? null : target.dataset.embedSheet; renderEmbed(); return; }
     if (target.dataset.embedPick) { const run = embedPicks[Number(target.dataset.embedPick)]; renderEmbed(); run?.(); return; }
+    if (target.dataset.embedMode === 'review') { setLedger(true); return; }
     if (target.dataset.embedMode) {
-      const files = target.dataset.embedMode === 'files';
-      if (files !== focusMode) { state.scope = embedScope(); chooseReadingMode(files); } else renderEmbed();
+      const files = target.dataset.embedMode === 'files', leaving = embedReview;
+      if (leaving) setLedger(false);
+      if (files !== focusMode) { state.scope = embedScope(); chooseReadingMode(files); } else if (!leaving) renderEmbed();
       return;
     }
+    if (target.hasAttribute('data-embed-export')) { document.querySelector('[data-dcr-export]')?.click(); return; }
     if (target.dataset.embedStep) { renderEmbed(); step(Number(target.dataset.embedStep)); return; }
     if (target.hasAttribute('data-embed-more')) { renderEmbed(); openPalette(); }
   }
@@ -4672,13 +4691,16 @@
     // With nothing left to read, pending GitHub comments make finishing that review the next step.
     const pending = ghStatus().phase === 'offline' ? 0 : ghPending();
     const finishGitHub = pending ? {label: `Finish GitHub review (${pending})`, run: () => github.provider.finish()} : null;
+    // In the panel's Review tab the field asks about the review, and the pills lead back to the code.
+    if (embedded && embedReview) return {meta: '', label: '', run: null};
     const reading = fileReadingActive() ? readingFile() : null;
     if (reading) {
       const viewed = fileViewed(reading), next = otherUnviewed(focusIndex);
       const meta = `${focusIndex + 1} of ${focusOrder.length}`;
       if (viewed && next < 0 && finishGitHub) return {meta, ...finishGitHub};
-      return {meta, label: viewed ? (next >= 0 ? 'Next file' : 'Overview') : next >= 0 ? 'Reviewed, next' : 'Reviewed',
-        run: () => { if (!viewed) markViewed(reading, true); if (next >= 0) focusFile(next); else select('overview'); }};
+      // The panel has no Overview: its last file leads to Your review.
+      return {meta, label: viewed ? (next >= 0 ? 'Next file' : embedded ? 'Your review' : 'Overview') : next >= 0 ? 'Reviewed, next' : 'Reviewed',
+        run: () => { if (!viewed) markViewed(reading, true); if (next >= 0) focusFile(next); else if (embedded) setLedger(true); else select('overview'); }};
     }
     if (layers.some(layer => layer.id === state.view)) return {meta: $('position').textContent, label: 'Next step', run: () => $('next').click()};
     if (diffReading()) {
@@ -4703,6 +4725,7 @@
   // What the field would be about: the selected lines, else the line the keyboard is on, else the
   // top of the file being read, else the review as a whole.
   function barAnchor() {
+    if (embedded && embedReview) return null;
     if (selection) return selection;
     const line = $('content').querySelector('tr.is-cursor [data-select-line]') || (pagedReading() ? $('content').querySelector('[data-select-line]') : null);
     return line ? {hunk: line.dataset.rangeHunk, side: line.dataset.rangeSide, start: Number(line.dataset.selectLine), end: Number(line.dataset.selectLine)} : null;
@@ -4711,7 +4734,7 @@
   function updateBar() {
     queueBar.pending = false;
     const ask = composerMode() === 'agent';
-    const where = selection ? `line${selection.start === selection.end ? ` ${selection.start}` : `s ${selection.start}–${selection.end}`}` : pagedReading() ? 'this file' : state.view === 'overview' ? 'this review'  : layers.some(layer => layer.id === state.view) ? 'this step' : 'these changes';
+    const where = embedded && embedReview ? 'this review' : selection ? `line${selection.start === selection.end ? ` ${selection.start}` : `s ${selection.start}–${selection.end}`}` : pagedReading() ? 'this file' : state.view === 'overview' ? 'this review'  : layers.some(layer => layer.id === state.view) ? 'this step' : 'these changes';
     const prompt = selection ? `${ask ? 'Ask about' : 'Comment on'} ${where}` : ask ? `Ask about ${where}` : `Comment on ${where}`;
     if ($('bar-input').placeholder !== prompt) { $('bar-input').placeholder = prompt; $('bar-input').setAttribute('aria-label', prompt); }
     // The agent running the review is a dot: its colour says whether one is listening or working.
@@ -4913,6 +4936,8 @@
   if (embedded) {
     // Beside an agent's thread, what is not committed is what the agent is changing: read it first.
     if (uncommittedView && !location.hash) state.scope = 'uncommitted';
+    // Your review takes the code's place under the bar, in the same grid cell.
+    $('embed-sheet').after?.($('ledger'));
     $('embed-bar').addEventListener('click', embedClick);
     $('embed-sheet').addEventListener('click', embedClick);
     document.addEventListener('keydown', event => { if (event.key === 'Escape' && embedSheet) { embedSheet = null; renderEmbed(); } });
