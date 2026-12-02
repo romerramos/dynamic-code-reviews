@@ -2029,7 +2029,8 @@
   const openLatest = () => {
     const since = latest > (review.history?.revision || 0);
     if (!since) try { sessionStorage.setItem('dcr-land', 'overview'); } catch { /* opens where the reader stopped */ }
-    history.replaceState(null, '', since ? '/#since' : '/#overview'); location.reload();
+    // ?embed and ?mode= stay: the side panel's review reopens as the side panel's review.
+    history.replaceState(null, '', `/${location.search}${since ? '#since' : '#overview'}`); location.reload();
   };
   const newerButton = Object.assign(document.createElement('button'), {type: 'button', id: 'dcr-newer', className: 'header-button', hidden: true, onclick: openLatest});
   document.querySelector('.header-actions')?.prepend(newerButton);

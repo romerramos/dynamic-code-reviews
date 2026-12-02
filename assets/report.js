@@ -4807,6 +4807,8 @@
 
   // ⌘K: everything the page can do, the steps, the files and the code, narrowed as you type.
   let paletteRows = [], paletteAt = 0;
+  // The side panel's review in a full browser tab: the same page and place, in its own appearance.
+  const openInBrowser = () => window.open(`${location.origin}${location.pathname}${location.hash}`, '_blank', 'noopener');
   function paletteCommands() {
     const press = id => () => $(id).click();
     const reading = pagedReading() ? readingFile() : null;
@@ -4816,6 +4818,7 @@
     const next = barNext();
     return [
       next.run && {label: next.label, run: next.run},
+      embedded && /^https?:$/.test(location.protocol) && {label: 'Open in your browser', run: openInBrowser},
       reading && {label: fileViewed(reading) ? 'Mark this file as not reviewed' : 'Mark this file reviewed', keys: 'm', run: () => markViewed(reading, !fileViewed(reading))},
       ...leaderCommands(markKeyboardFile).filter(command => command.key !== ' ').map(command => ({label: command.label, keys: `space ${command.key}`, run: command.run})),
       document.getElementById('dcr-presence') && !agentChip() && {label: 'Agents and adversaries', run: () => openSettings('agents')},

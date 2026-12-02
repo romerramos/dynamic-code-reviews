@@ -499,7 +499,7 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   sandbox.location.search = '?embed&mode=system';
   const reading = sandbox.localStorage.getItem;
   sandbox.localStorage.getItem = key => key === 'dynamic-review:reading-mode' ? 'file' : null;
-  vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.embedTest = {select, state};\n})();'), sandbox);
+  vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.embedTest = {select, state, openInBrowser};\n})();'), sandbox);
   sandbox.embedTest.state.scope = 'uncommitted';
   sandbox.embedTest.select('overview');
   assert.equal(sandbox.embedTest.state.view, 'uncommitted', 'Embedded, Files opens on the first file not committed instead of the Overview');
@@ -508,9 +508,14 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   const row = get('content').innerHTML.match(/<tr class="code-row[^"]*"[^>]*>[^]*?<\/tr>/g).find(html => html.includes('removed_line'));
   assert.equal((row.match(/<td class="gutter/g) || []).length, 1, 'A unified row keeps one line number');
   assert(row.includes('data-side="old"'), 'A removed line keeps its old number');
+  Object.assign(sandbox.location, {protocol:'http:', origin:'http://127.0.0.1:53310', pathname:'/', hash:'#uncommitted'});
+  let opened = null;
+  sandbox.window.open = url => { opened = url; };
+  sandbox.embedTest.openInBrowser();
+  assert.equal(opened, 'http://127.0.0.1:53310/#uncommitted', 'Open in your browser opens the same place without ?embed or ?mode=');
   sandbox.location.search = '';
   sandbox.localStorage.getItem = reading;
-  console.log('PASS embedded, the panel opens on the first file not committed under one bar, with one line number per row');
+  console.log('PASS embedded, the panel opens on the first file not committed under one bar, with one line number per row, and opens in the browser at the same place');
 }
 
 // The guide's pictures: under a note, the thing its change feeds, before and after, small; under a
