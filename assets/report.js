@@ -2845,7 +2845,8 @@
   // The label beside a file's reviewed box; a phone has room for the second word only.
   const viewedLabel = viewed => viewed ? 'Reviewed' : '<span class="focus-step-label">Mark </span>reviewed';
   // The same box beside the file's path, for a theme that hides the one in the header's actions (Minimal).
-  const viewedToggle = file => `<label class="file-viewed mark-file-viewed"><input type="checkbox" class="checkbox checkbox-sm checkbox-primary" data-file-viewed="${file.id}" ${fileViewed(file) ? 'checked' : ''}> <span>${viewedLabel(fileViewed(file))}</span></label>`;
+  // The box is the list's (.file-status), filled from the checkbox it stands for.
+  const viewedToggle = file => `<label class="file-viewed mark-file-viewed"><input type="checkbox" data-file-viewed="${file.id}" ${fileViewed(file) ? 'checked' : ''}><span class="file-status" aria-hidden="true">${icon('check')}</span><span>${viewedLabel(fileViewed(file))}</span></label>`;
   function needMark(file, spelled = false) {
     const need = needOf(file);
     const word = need?.word ? `<span class="need need-${need.tone}" ${needTip(need)}>${need.word}</span>` : '';
@@ -3775,7 +3776,7 @@
     state.fileOpen[file.path] = !viewed;
     document.querySelectorAll(`[data-file-viewed="${file.id}"]`).forEach(control => {
       control.checked = viewed;
-      if (control.closest('.focus-reader')) control.parentElement.querySelector('span').innerHTML = viewedLabel(viewed);
+      if (control.closest('.focus-reader')) control.parentElement.querySelector('span:not(.file-status)').innerHTML = viewedLabel(viewed);
     });
     document.querySelectorAll('.file-card').forEach(card => {
       if (card.dataset.file !== file.id) return;

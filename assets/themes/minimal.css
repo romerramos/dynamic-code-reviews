@@ -87,12 +87,13 @@ html[data-theme^="minimal-"]{--chrome-h:0px;--toolbar-h:0px;--bar-rise:16px;--ba
    the list's to show, and marking it reviewed and moving on is the bar's button. */
 [data-theme^="minimal-"] .focus-file-header :is(.focus-group,.focus-progress-actions){display:none}
 [data-theme^="minimal-"] .focus-file-header{border:0;background:var(--surface)}
-/* Marking reviewed without moving on: the reviewed box beside the copy button, drawn as the list's box. */
-[data-theme^="minimal-"] .current-file .mark-file-viewed{display:inline-flex;gap:6px;margin-left:6px;color:var(--minimal-faint)}
+/* Marking reviewed without moving on: the list's box beside the copy button (its rules are the list's,
+   below), standing for a checkbox that is not drawn. */
+[data-theme^="minimal-"] .current-file .mark-file-viewed{display:inline-flex;align-items:center;gap:6px;margin-left:6px;color:var(--minimal-faint);cursor:pointer}
 [data-theme^="minimal-"] .current-file .mark-file-viewed:hover{color:var(--ink)}
-[data-theme^="minimal-"] .current-file .mark-file-viewed input{width:14px;height:14px;padding:0;border:1.5px solid var(--line-neutral-5);border-radius:4px;background-color:var(--surface);color:var(--surface)}
-[data-theme^="minimal-"] .current-file .mark-file-viewed:hover input{border-color:var(--ink)}
-[data-theme^="minimal-"] .current-file .mark-file-viewed input:checked{border-color:var(--ink-neutral-3);background-color:var(--ink-neutral-3)}
+[data-theme^="minimal-"] .current-file .mark-file-viewed input{appearance:none;width:0;height:0;margin:0;border:0;opacity:0}
+[data-theme^="minimal-"] .current-file .mark-file-viewed input:not(:checked)+.file-status .review-icon{display:none}
+[data-theme^="minimal-"] .current-file .mark-file-viewed:has(input:focus-visible) .file-status{outline:2px solid var(--ink);outline-offset:2px}
 [data-theme^="minimal-"] .focus-file-actions{margin-left:auto;border:1px solid var(--line);background:transparent;color:var(--minimal-faint)}
 [data-theme^="minimal-"]{--reader-top:22px}
 [data-theme^="minimal-"] body:not(.reading-focus) main#content{padding-top:22px}
@@ -439,11 +440,11 @@ html[data-theme="minimal-dark"]{--bar-card-bg:color-mix(in srgb,var(--ink) 9%,va
 [data-theme^="minimal-"] #navigation .nav-section:has(>.nav-group-title) button[data-view]:has(.step-number svg) .step-body strong{color:var(--minimal-faint)}
 [data-theme^="minimal-"] #navigation .nav-section:has(>.nav-group-title) button[data-view]:not(:has(.step-number svg)) .step-body strong{color:var(--ink-neutral-3)}
 [data-theme^="minimal-"] #navigation .nav-section button[data-view]:is([aria-current="page"],[aria-expanded="true"]) .step-body strong{color:var(--ink)}
-[data-theme^="minimal-"] .sidebar nav .file-status{flex:0 0 14px;width:14px;height:14px;margin:0;border:1.5px solid var(--line-neutral-5);border-radius:4px;background:var(--surface);cursor:pointer}
-[data-theme^="minimal-"] .sidebar nav .file-status:hover{border-color:var(--ink)}
-[data-theme^="minimal-"] .sidebar nav :is(.nav-file.is-viewed .file-status,.file-status.is-viewed){display:grid;place-items:center;border-color:var(--ink-neutral-3);background:var(--ink-neutral-3);color:var(--surface)}
-[data-theme^="minimal-"] .sidebar nav :is(.nav-file.is-viewed .file-status,.file-status.is-viewed) .review-icon{width:10px;height:10px;stroke-width:3}
-[data-theme^="minimal-"] .sidebar nav .nav-file.is-viewed .file-status:hover{border-color:var(--ink);background:var(--ink);color:var(--surface)}
+[data-theme^="minimal-"] :is(.sidebar nav,.current-file .mark-file-viewed) .file-status{flex:0 0 14px;width:14px;height:14px;box-sizing:border-box;margin:0;border:1.5px solid var(--line-neutral-5);border-radius:4px;background:var(--surface);cursor:pointer}
+[data-theme^="minimal-"] :is(.sidebar nav .file-status,.mark-file-viewed .file-status):hover,[data-theme^="minimal-"] .mark-file-viewed:hover .file-status{border-color:var(--ink)}
+[data-theme^="minimal-"] :is(.sidebar nav :is(.nav-file.is-viewed .file-status,.file-status.is-viewed),.current-file .mark-file-viewed input:checked+.file-status){display:grid;place-items:center;border-color:var(--ink-neutral-3);background:var(--ink-neutral-3);color:var(--surface)}
+[data-theme^="minimal-"] :is(.sidebar nav :is(.nav-file.is-viewed .file-status,.file-status.is-viewed),.current-file .mark-file-viewed input:checked+.file-status) .review-icon{width:10px;height:10px;stroke-width:3}
+[data-theme^="minimal-"] :is(.sidebar nav .nav-file.is-viewed .file-status:hover,.current-file .mark-file-viewed:hover input:checked+.file-status){border-color:var(--ink);background:var(--ink);color:var(--surface)}
 
 /* --- Round 6, built from the canvas's Proposed boards ---------------------------------------------------
    Tests are files like the others: no fold, no count; the word test sits where the risk does. */
