@@ -2844,9 +2844,8 @@
   const needTip = need => `data-tip="${escape(need.lines.join('\n'))}" aria-label="${escape(need.lines.join('. '))}"`;
   // The label beside a file's reviewed box; a phone has room for the second word only.
   const viewedLabel = viewed => viewed ? 'Reviewed' : '<span class="focus-step-label">Mark </span>reviewed';
-  // The same mark as a small button beside the file's path, for a theme that hides the labelled box (Minimal).
-  const viewedTip = viewed => viewed ? 'Reviewed. Mark as not reviewed' : 'Mark reviewed';
-  const viewedToggle = file => `<button type="button" class="icon-button mark-file-viewed" data-mark-viewed="${file.id}" aria-pressed="${fileViewed(file)}" title="${viewedTip(fileViewed(file))}" aria-label="${viewedTip(fileViewed(file))}">${icon('check')}</button>`;
+  // The same box beside the file's path, for a theme that hides the one in the header's actions (Minimal).
+  const viewedToggle = file => `<label class="file-viewed mark-file-viewed"><input type="checkbox" class="checkbox checkbox-sm checkbox-primary" data-file-viewed="${file.id}" ${fileViewed(file) ? 'checked' : ''}> <span>${viewedLabel(fileViewed(file))}</span></label>`;
   function needMark(file, spelled = false) {
     const need = needOf(file);
     const word = need?.word ? `<span class="need need-${need.tone}" ${needTip(need)}>${need.word}</span>` : '';
@@ -3778,11 +3777,6 @@
       control.checked = viewed;
       if (control.closest('.focus-reader')) control.parentElement.querySelector('span').innerHTML = viewedLabel(viewed);
     });
-    document.querySelectorAll(`[data-mark-viewed="${file.id}"]`).forEach(button => {
-      button.setAttribute('aria-pressed', viewed);
-      button.title = viewedTip(viewed);
-      button.setAttribute('aria-label', viewedTip(viewed));
-    });
     document.querySelectorAll('.file-card').forEach(card => {
       if (card.dataset.file !== file.id) return;
       card.open = !viewed;
@@ -4280,8 +4274,6 @@
     const stepBy = event.target.closest('[data-step-by]');
     if (stepBy) step(Number(stepBy.dataset.stepBy));
     if (event.target.closest('[data-copy-file]')) copyText(files.get(focusOrder[focusIndex].file).path);
-    const toggleViewed = event.target.closest('[data-mark-viewed]');
-    if (toggleViewed) { const file = files.get(toggleViewed.dataset.markViewed); markViewed(file, !fileViewed(file)); }
     const menu = event.target.closest('[data-file-menu]');
     if (menu) openFileMenu(menu);
     const button = event.target.closest('[data-change-step]');

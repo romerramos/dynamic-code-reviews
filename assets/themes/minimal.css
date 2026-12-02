@@ -87,10 +87,12 @@ html[data-theme^="minimal-"]{--chrome-h:0px;--toolbar-h:0px;--bar-rise:16px;--ba
    the list's to show, and marking it reviewed and moving on is the bar's button. */
 [data-theme^="minimal-"] .focus-file-header :is(.focus-group,.focus-progress-actions){display:none}
 [data-theme^="minimal-"] .focus-file-header{border:0;background:var(--surface)}
-/* Marking reviewed without moving on: a check beside the copy button, faint until the file is reviewed. */
-[data-theme^="minimal-"] .current-file .mark-file-viewed{display:inline-flex;width:28px;height:28px;color:var(--minimal-faint)}
-[data-theme^="minimal-"] .current-file .mark-file-viewed .review-icon{width:14px;height:14px}
-[data-theme^="minimal-"] .current-file .mark-file-viewed[aria-pressed="true"]{color:var(--ink-green-1)}
+/* Marking reviewed without moving on: the reviewed box beside the copy button, drawn as the list's box. */
+[data-theme^="minimal-"] .current-file .mark-file-viewed{display:inline-flex;gap:6px;margin-left:6px;color:var(--minimal-faint)}
+[data-theme^="minimal-"] .current-file .mark-file-viewed:hover{color:var(--ink)}
+[data-theme^="minimal-"] .current-file .mark-file-viewed input{width:14px;height:14px;padding:0;border:1.5px solid var(--line-neutral-5);border-radius:4px;background-color:var(--surface);color:var(--surface)}
+[data-theme^="minimal-"] .current-file .mark-file-viewed:hover input{border-color:var(--ink)}
+[data-theme^="minimal-"] .current-file .mark-file-viewed input:checked{border-color:var(--ink-neutral-3);background-color:var(--ink-neutral-3)}
 [data-theme^="minimal-"] .focus-file-actions{margin-left:auto;border:1px solid var(--line);background:transparent;color:var(--minimal-faint)}
 [data-theme^="minimal-"]{--reader-top:22px}
 [data-theme^="minimal-"] body:not(.reading-focus) main#content{padding-top:22px}
