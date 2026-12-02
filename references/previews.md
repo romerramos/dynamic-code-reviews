@@ -133,10 +133,15 @@ not survive into it. While rendering, the builder swaps them for labelled stand-
 ## Pictures in the guide
 
 A note can show the component or partial its change feeds, before the change and after it, small under
-its words (SKILL.md, "Show what you explain, when words would describe it"). Render that component on
+its words. The review pass makes none: they come when the reviewer presses **Show me the UI** under a
+note, which reaches you as a question on that change. Render that component on
 its own, with realistic data, as an ordinary example, and add `"hunk": "<the change the note explains>"`
 and `"side": "after"` to its entry. For `"side": "before"` render the same example on the code before the
 change (turn the change's feature flag off in that example's `setup`, which is rolled back, or else use a
 runner on a worktree of the base branch) under its own id, and attach both entries with the rest. A step can take a whole screen the same
 way with `"step": "<its title>"`. A `before` preview covers no changed template and never shows as its
 file's preview; a screenshot of the same note or step and side takes its place when there is one.
+
+Attach both with `dcr series previews --targeted`, then reply in one line naming the component. When it
+cannot render alone, a screenshot of that part of the running app does the same: post it with
+`dcr screenshot` and `"hunk"` and `"side"`.
