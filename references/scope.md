@@ -36,6 +36,7 @@ List the files you relied on as repo-relative `context_paths`. A changed one sto
 
 - Read a stacked or mentioned PR that may own a point with `dcr context --pr <its url>`.
 - With an issue-tracker connector, read the PR's issue with its comments and relations: titles first, then the ones that touch the change. Without one, skip it silently.
+- When the branch names an issue (`feat/ENG-1185/...`) and a Linear connector finds it, put its page in `issue`, so the key above the title links to it: `{"issue": {"key": "ENG-1185", "url": "<the issue's url as Linear gives it>"}}`. Never build the address yourself; without a Linear connector, leave it out.
 - Read the local agent instructions: `AGENTS.local.md`, `CLAUDE.local.md`, `AGENTS.md` and what they point to.
 - Keep the lookup to the change's issue, its relations and a few history lookups; never scan the backlog.
 

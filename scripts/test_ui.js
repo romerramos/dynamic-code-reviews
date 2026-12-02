@@ -95,6 +95,9 @@ console.log('PASS component pairs respect directory and layer boundaries without
   assert.match(line, new RegExp(`<a class="where-pr" href="${url}"[^>]*>PR #42.*feat/cor-1852/read-move-in-notified-at.*main</span></span></a>`));
   assert.doesNotMatch(line, /The pull request/);
   assert.doesNotMatch(tools.whereLine(snapshot, review, 'No tracker link here.'), /linear\.app/, 'no issue address is guessed');
+  const tracked = 'https://linear.app/acme/issue/COR-1852/claim-on-notified-at';
+  assert.match(tools.whereLine(snapshot, {...review, issue:{key:'COR-1852', url:tracked}}, 'No tracker link here.'), new RegExp(`<a class="where-issue" href="${tracked}"[^>]*><b>COR-1852</b></a>`), "the issue links to its page as the agent's tracker gave it");
+  assert.doesNotMatch(tools.whereLine(snapshot, {...review, issue:{key:'COR-9', url:'https://linear.app/acme/issue/COR-9'}}, ''), /where-issue/, "another issue's page is not this one's");
   assert.match(tools.whereLine(snapshot, review, 'See https://linear.app/acme/issue/COR-18520.'), /<b>COR-1852<\/b>(?!<\/a>)/, 'a link to another issue is not this one');
   assert.doesNotMatch(tools.whereLine({mode:'uncommitted'}, {}), /<a /, 'with no pull request the line has no links');
   const {pr_number: _number, ...unnumbered} = comparison;

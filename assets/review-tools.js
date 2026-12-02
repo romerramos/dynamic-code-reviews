@@ -527,7 +527,9 @@ globalThis.ReviewTools = (() => {
     const at = where(snapshot, review);
     const pr = pullRequestUrl(snapshot, review);
     const link = (url, title, html, name) => `<a class="${name}" href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer" title="${escapeHTML(title)}">${html}</a>`;
-    const tracker = at.issue && issueUrl(at.issue, description);
+    // The issue's page as the agent's tracker gave it, else as the description names it.
+    const given = String(review.issue?.key || '').toUpperCase() === at.issue ? issueUrl(at.issue, review.issue.url) : null;
+    const tracker = at.issue && (given || issueUrl(at.issue, description));
     const issue = at.issue && (tracker ? link(tracker, `Open ${at.issue} in Linear`, `<b>${escapeHTML(at.issue)}</b>`, 'where-issue') : `<b>${escapeHTML(at.issue)}</b>`);
     // In the link its parts are spaced with the text's own spaces, so its underline runs unbroken.
     const branches = (into = '→') => at.head && at.base && `<span class="where-branches"><span class="where-branch">${escapeHTML(at.head)}</span><span aria-label="into">${into}</span><span class="where-branch">${escapeHTML(at.base)}</span></span>`;

@@ -71,6 +71,14 @@ module ReviewChecks
         rejects("Accepted stage #{bad.inspect}") { DynamicReviews.validate(snapshot, review.merge('stage' => bad)) }
       end
     end
+    checks["takes the change's issue as its key and its own page in Linear"] = lambda do
+      snapshot = {'files' => [{'id' => 'f1', 'path' => 'app/value.rb', 'hunks' => []}]}
+      review = {'groups' => [{'layers' => [{'items' => [{'file' => 'f1'}]}]}]}
+      DynamicReviews.validate(snapshot, review.merge('issue' => {'key' => 'ACME-42', 'url' => 'https://linear.app/acme/issue/ACME-42/keep-the-value'}))
+      [{'key' => 'ACME-42', 'url' => 'https://example.com/ACME-42'}, {'key' => 'ACME-42', 'url' => 'https://linear.app/acme/issue/ACME-43'}, {'key' => 'acme', 'url' => 'https://linear.app/acme/issue/acme'}, {'key' => 'ACME-42'}, 'ACME-42'].each do |bad|
+        rejects("Accepted issue #{bad.inspect}") { DynamicReviews.validate(snapshot, review.merge('issue' => bad)) }
+      end
+    end
     checks['handles pure additions, deletions and missing final newline'] = lambda do
       addition = DynamicReviews.hunks("@@ -0,0 +1,2 @@\n+one\n+two\n\\ No newline at end of file\n", 'f1').first
       rows = DynamicReviews.diff_rows(addition)

@@ -308,6 +308,7 @@ module DynamicReviews
     end
     validate_risk_ranking(review['risk_ranking'], files) if review.key?('risk_ranking')
     validate_stage(review['stage']) if review.key?('stage')
+    validate_issue(review['issue']) if review.key?('issue')
     ids = []
     Array(review['comments']).each do |comment|
       ids << comment.fetch('id')
@@ -323,6 +324,16 @@ module DynamicReviews
            (!stage.key?('after_review') || [true, false].include?(stage['after_review'])) &&
            (!stage.key?('part') || (stage['part'].is_a?(String) && !stage['part'].strip.empty? && stage['part'].length <= 80))
       raise ArgumentError, 'stage takes after_review (true or false) and part (a few words, at most 80 characters)'
+    end
+  end
+
+  # The issue the change is for, as the agent's issue tracker gave it: its key and its page in Linear.
+  # The line above the title links the key there.
+  def self.validate_issue(issue)
+    key = issue.is_a?(Hash) && issue['key']
+    unless key.is_a?(String) && key.match?(/\A[A-Za-z]{2,10}-\d{1,6}\z/) && (issue.keys - %w[key url]).empty? &&
+           issue['url'].to_s.match?(%r{\Ahttps://linear\.app/[\w-]+/issue/#{Regexp.escape(key)}(?:/[\w%-]+)?\z}i)
+      raise ArgumentError, 'issue takes key (ENG-123) and url, its page in Linear (https://linear.app/<workspace>/issue/ENG-123/...)'
     end
   end
 

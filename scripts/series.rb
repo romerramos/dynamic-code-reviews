@@ -298,7 +298,7 @@ module ReviewSeries
 
   def apply_update(draft, update)
     review = copy(draft)
-    allowed = %w[title headline summary effort coverage validation sections flow file_categories qa comparison risk_ranking]
+    allowed = %w[title headline summary effort coverage validation sections flow file_categories qa comparison risk_ranking issue]
     update.fetch('review', {}).each do |key, value|
       raise ArgumentError, "Unsupported review update: #{key}" unless allowed.include?(key)
       review[key] = value
