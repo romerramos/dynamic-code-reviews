@@ -997,6 +997,33 @@ module SeriesChecks
         assert(saved.length == 1 && !saved.last.key?('saves'), 'Presentation refresh was recorded as a revision or a save')
       end
     end
+    checks['the last update leaves out what main brought when the branch was rebased onto it'] = lambda do
+      ReviewChecks.fixture do |root, first|
+        commit = lambda do |parent, files, message|
+          files.each { |name, text| File.write(File.join(root, name), text) }
+          DynamicReviews.git(root, 'add', '.')
+          DynamicReviews.git(root, 'commit-tree', DynamicReviews.git(root, 'write-tree').strip, '-p', parent, '-m', message).strip
+        end
+        lines = (1..20).map { |n| "line #{n}\n" }
+        base = commit.call(first, {'long.rb' => lines.join}, 'test: a long file on main')
+        mine = lines.dup.tap { |copy| copy[1] = "line 2, mine\n" }
+        branch = commit.call(base, {'long.rb' => mine.join}, 'test: the branch changes line 2')
+        # Main moves on: a new file, and line 18 of the file the branch changes.
+        File.delete(File.join(root, 'delete.txt'))
+        main = commit.call(base, {'long.rb' => lines.dup.tap { |copy| copy[17] = "line 18, main\n" }.join, 'create.rb' => "CREATED = 1\n"}, 'test: main moves on, deleting a file')
+        rebased = commit.call(main, {'long.rb' => mine.dup.tap { |copy| copy[17] = "line 18, main\n" }.join}, 'test: the branch rebased onto main')
+        # The previous revision compared the rebased branch with the old base, so main's file was in it.
+        stale = DynamicReviews.collect(repo: root, mode: 'pr', base: base, head: rebased)
+        before = DynamicReviews.collect(repo: root, mode: 'pr', base: base, head: branch)
+        after = DynamicReviews.collect(repo: root, mode: 'pr', base: main, head: rebased)
+        assert((%w[create.rb delete.txt] - stale['files'].map { |file| file['path'] }).empty?, 'The fixture did not put main’s files in the stale revision')
+        assert(ReviewSeries.since(stale, after, 1)['files'].empty?, "A file main brought shows in the last update: #{ReviewSeries.since(stale, after, 1)['files'].map { |file| file['path'] }}")
+        assert(ReviewSeries.since(before, after, 1)['files'].empty?, 'A file whose own change is the same shows in the last update because main changed it elsewhere')
+        again = commit.call(rebased, {'long.rb' => mine.dup.tap { |copy| copy[1] = "line 2, mine again\n"; copy[17] = "line 18, main\n" }.join}, 'test: the branch changes line 2 again')
+        changed = ReviewSeries.since(after, DynamicReviews.collect(repo: root, mode: 'pr', base: main, head: again), 2)['files']
+        assert(changed.map { |file| file.values_at('path', 'state') } == [%w[long.rb changed]], 'A change of the branch’s own is left out of the last update')
+      end
+    end
     checks["the review's page shows the pull request's description as last read, without comments or secrets"] = lambda do
       ReviewChecks.fixture do |root, _commit|
         first = ReviewSeries.start(repo: root, name: 'described', report: initial(root))

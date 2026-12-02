@@ -383,11 +383,16 @@ module ReviewSeries
   # gone from the whole change, and is a change here. A file in one revision only was as its base
   # has it in the other. Returns {'revision' => the earlier number, 'files' => [...]}, each file
   # with the ranges of that diff, or a note when its text was not captured.
+  # What main brought when the branch was rebased or main merged in is not the update: a file whose
+  # own change is the same in both revisions, and a file that left the change because the new base
+  # has it as the branch had it.
   def since(previous, current, number)
     was, now = [previous, current].map { |snapshot| snapshot['files'].to_h { |file| [file['path'], file] } }
     files = (was.keys | now.keys).sort.filter_map do |path|
       old, new = was[path], now[path]
       next if old && new && file_key(old) == file_key(new)
+      next if old && new && old['hunks'].any? && old['hunks'].map { |hunk| hunk_key(hunk) } == new['hunks'].map { |hunk| hunk_key(hunk) }
+      next if !new && old.dig('source', 'new') && old.dig('source', 'new') == (base_text(current, path) || (old['patch'].to_s.match?(/^deleted file mode/) ? '' : nil))
       before = old ? old.dig('source', 'new') : new.dig('source', 'old')
       after = new ? new.dig('source', 'new') : old.dig('source', 'old')
       state = !old ? 'joined' : !new ? 'left' : 'changed'
@@ -401,6 +406,15 @@ module ReviewSeries
       file['hunks'] = DynamicReviews.hunks(file['patch'], file['id']) if file['patch']
     end
     {'revision' => number, 'files' => files}
+  end
+
+  # A file's text as a snapshot's base has it, or nil when the base has no such text file.
+  def base_text(snapshot, path)
+    return unless snapshot['repo'] && snapshot['base']
+    entry = DynamicReviews.git(snapshot['repo'], 'ls-tree', snapshot['base'], '--', path).split
+    entry[1] == 'blob' ? DynamicReviews.text(DynamicReviews.git(snapshot['repo'], 'cat-file', 'blob', entry[2])) : nil
+  rescue ArgumentError
+    nil
   end
 
   # What a checkout's revision has not committed: each file of the change as its last commit has
