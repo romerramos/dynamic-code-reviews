@@ -2024,7 +2024,8 @@
   // in this revision, or a newer revision. Progress and conversations are kept, so the page opens it by
   // itself when that takes nothing from the reader: nothing typed, no dialog open, and either away
   // from the tab or on Overview. Otherwise a notice says so, and a button in the header stays
-  // until they take it, however the notice went.
+  // until they take it, however the notice went. Beside an agent's thread (?embed) the code changes
+  // with every turn, so there is no notice: the newer save still opens by itself when that is safe.
   // A newer revision opens on what it changed; a save into this one, on the Overview.
   const openLatest = () => {
     const since = latest > (review.history?.revision || 0);
@@ -2054,7 +2055,7 @@
     newerButton.textContent = headline;
     newerButton.title = 'Open it. Your progress is kept.';
     newerButton.hidden = false;
-    if (finishedAnnounced) return;
+    if (finishedAnnounced || /[?&]embed(?:[=&]|$)/.test(location.search)) return;
     finishedAnnounced = true;
     clearTimeout(arrivalTimer);
     arrival.innerHTML = `${UI.Avatar({agent: null, mark: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>'})}<div><strong>${headline}</strong><span>Your progress is kept.</span></div><button type="button" class="btn btn-sm btn-primary" data-dcr-open-latest>Open it</button><button type="button" class="dcr-dismiss" aria-label="Dismiss">✕</button>`;
