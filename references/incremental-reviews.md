@@ -166,7 +166,10 @@ The command merges the update, validates complete coverage and comment ranges,
 checks current source/context against preparation, and refuses a stale parent
 revision. `publish` is a local filesystem operation. For changed code it saves the next
 `revisions/NNN.html`; for the same code (ranges an update left unexplained, or `--record`)
-it saves into the latest one, keeping its QA, previews and screenshots. Either way it
+it saves into the latest one, keeping its QA, previews and screenshots. A revision of new code
+starts with no screenshots: once it's published, run step 7 of SKILL.md for it, posting again the
+step images whose screens the new code left as they were and capturing only where it changed what's
+shown (`--none` with the reason when nothing is). Either way it
 refreshes `current.html`, updates `index.html` and atomically advances `manifest.json`.
 If interrupted after creating a revision but before the manifest advances,
 preserve the orphaned report and inspect the files; never overwrite it blindly.
