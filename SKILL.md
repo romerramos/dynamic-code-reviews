@@ -39,7 +39,7 @@ The reviewer gets the page within a minute or two, before you've read the code, 
 4. **Serve and open it** (below) and paste the two lines `dcr link --repo <root> --name <slug>` prints: the reviewer may be on another device.
 5. **Comment as soon as you're sure**, one at a time, in reading order, with `dcr comment` ([walkthrough.md](references/walkthrough.md#comments)).
 6. **Rank the risk** of every changed file with `dcr risk-ranking` ([walkthrough.md](references/walkthrough.md#rank-the-risk)).
-7. **Show the UI changes**: up to six full-size screenshots of the running app with `dcr screenshot` ([screenshots.md](references/screenshots.md)).
+7. **Show the UI changes**: up to six full-size screenshots of the running app with `dcr screenshot` ([screenshots.md](references/screenshots.md)). When one shows the screen a group's story is about, put it under that group's first step instead (`"step"`, `"side": "after"`).
 8. **Run focused tests last**: the repo's documented commands, for the touched code only. Never broad suites or paused environments.
 9. **Finish**: the full review JSON (same groups, notes, findings, effort, coverage, validation, `context_paths`) with `dcr series finish --repo <root> --name <slug> --review <full.json>`, then the `dcr link` lines again.
 
@@ -49,12 +49,12 @@ The lens `dcr lens` prints decides **what to look for**. This skill decides the 
 
 ## Write the walkthrough
 
-Write like a teacher showing a junior developer around a codebase they've never seen:
+Write as one developer walking another through what they did and why, as in pair programming:
 
-- What the code does for a person first, then how, with real values: "the 20 ft container's card showed £160.00 a month; it now shows £254.95" beats "the card now shows the headline price".
-- Introduce a name before leaning on it ("the invoice checkout builds to quote a price, `QuotationInvoice`").
-- Short sentences, one idea each. A note covers the code right under it; a self-explaining change gets an empty note.
-- Never mention a picture the review doesn't show.
+- Every change has a user: a customer on a screen, an operator building their own site on the API, an operator sending a campaign that a job delivers. Tell their story once, in a group's summary: who, what they're trying to do, what they got before and what they get now, with real values ("the listing says £71.47; checkout showed £58.50 until the protection step"). Take it from the issue, PR or context; when they don't say who or why, ask in a `question` comment rather than invent one.
+- After that, each part says only what it adds to the story: a step, which part of it this code delivers (the first step shows the story under its own line, so it rarely needs one); a note, what I did here and why; an abstraction or schema change, where it's used and for what. Put a detail wherever it helps the reader follow, and leave a part empty when it has nothing to add.
+- Titles and openings use the screen's or the user's words. Introduce a code name before leaning on it ("the invoice checkout builds to quote a price, `QuotationInvoice`"), and keep code names for the notes where possible.
+- Short sentences, one idea each. Never mention a picture the review doesn't show.
 
 Groups, comments and findings: [walkthrough.md](references/walkthrough.md). JSON: [report-schema.md](references/report-schema.md).
 

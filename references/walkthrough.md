@@ -8,7 +8,7 @@ Group by user outcome, never by directory or file type; one group can hold model
 
 - Each hunk is assigned once; a file can sit in several layers.
 - Tests go in `related_tests`. Their notes say which behaviours they pin down, not "they passed".
-- Each group's summary: what changes, why these files belong together, what stays elsewhere.
+- Each group's summary tells the user's story once (SKILL.md, "Write the walkthrough"); why these files belong together follows from it. Mention what stays elsewhere only when the reader would look for it here.
 - Add a `flow` only for a meaningful interaction. Never leave diagram text, or CDN Mermaid, as the only visual.
 
 When a follow-up changes the order or these rules, rewrite the saved walkthrough (`group_order` for the new order); a refresh keeps the old one.

@@ -48,7 +48,7 @@ They appear in the Overview's **Seen in the app**, beside the QA recordings, one
 - **Reuse**: when a comment needs a screen you already captured, post the same file with its id rather than a retake.
 - **Replace**: post again under the same `id`.
 
-These show the app as it is now. The guide's before and after pictures come only on request ("Show me the UI", [previews.md](previews.md)).
+These show the app as it is now. A screenshot of the screen a group's story is about goes under that group's first step instead, with `"step": "<its title>"` and `"side": "after"`; other before and after pictures in the guide come only on request ("Show me the UI", [previews.md](previews.md)).
 
 ## When there is nothing to capture
 
