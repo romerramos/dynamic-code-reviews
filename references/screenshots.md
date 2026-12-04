@@ -28,7 +28,7 @@ If Chrome DevTools MCP says its browser is already running, another session hold
 
 Take at most six, the ones that say most. Change no code. When a step's screen needs data the app doesn't have, in a local workspace you may walk the app as a user would (a test booking, a made-up customer) and change a setting, after asking the reviewer once about the setting; put it back when you're done and say in Review details what you changed.
 
-A screenshot in the guide points at what its step talks about: before capturing, draw with a script in the page (never in the code) at most two outlines (`2.5px solid #E5484D`, rounded) around the parts the step explains, each with one short label in the step's own words, placed where it hides nothing the reader needs. The caption then adds only what the labels don't say. When the state is gone, draw the same on the saved image instead (`magick`, coordinates doubled for 2x); never stage a state the app didn't reach.
+A screenshot in the guide points at what its step talks about: at most two outlines (`2.5px solid #E5484D`, rounded) around the parts the step explains, each with one short label in the step's own words, placed where it hides nothing the reader needs. The caption then adds only what the labels don't say. Keep each screen's plain capture and the page boxes of what's on it, and make every step's image an annotated copy: drawn on the saved file (`magick`, boxes doubled for 2x), or with a script in the page before capturing (never in the code). So another step can reuse the screen with its own outlines, and no state needs reaching twice; never stage a state the app didn't reach.
 
 ## Post
 
