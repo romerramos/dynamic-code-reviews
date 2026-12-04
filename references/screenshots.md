@@ -26,7 +26,9 @@ If Chrome DevTools MCP says its browser is already running, another session hold
    - Chrome DevTools MCP: `take_screenshot` with a path. It writes only inside the workspace, so move the file out of the project.
    - Playwright: `screenshot` with a path.
 
-Take at most six, the ones that say most. Change nothing in the project and create no data; leave out a screen the existing data can't reach.
+Take at most six, the ones that say most. Change no code. When a step's screen needs data the app doesn't have, in a local workspace you may walk the app as a user would (a test booking, a made-up customer) and change a setting, after asking the reviewer once about the setting; put it back when you're done and say in Review details what you changed.
+
+A screenshot in the guide points at what its step talks about: before capturing, draw with a script in the page (never in the code) at most two outlines (`2.5px solid #E5484D`, rounded) around the parts the step explains, each with one short label in the step's own words, placed where it hides nothing the reader needs. The caption then adds only what the labels don't say. When the state is gone, draw the same on the saved image instead (`magick`, coordinates doubled for 2x); never stage a state the app didn't reach.
 
 ## Post
 
@@ -48,7 +50,7 @@ They appear in the Overview's **Seen in the app**, beside the QA recordings, one
 - **Reuse**: when a comment needs a screen you already captured, post the same file with its id rather than a retake.
 - **Replace**: post again under the same `id`.
 
-These show the app as it is now. A screenshot of the screen a group's story is about goes under that group's first step instead, with `"step": "<its title>"` and `"side": "after"`; other before and after pictures in the guide come only on request ("Show me the UI", [previews.md](previews.md)).
+These show the app as it is now. A screenshot of the screen a step's story happens on goes under that step instead, with `"step": "<its title>"` and `"side": "after"`; other before and after pictures in the guide come only on request ("Show me the UI", [previews.md](previews.md)).
 
 ## When there is nothing to capture
 

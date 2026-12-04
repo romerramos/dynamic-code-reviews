@@ -39,7 +39,7 @@ The reviewer gets the page within a minute or two, before you've read the code, 
 4. **Serve and open it** (below) and paste the two lines `dcr link --repo <root> --name <slug>` prints: the reviewer may be on another device.
 5. **Comment as soon as you're sure**, one at a time, in reading order, with `dcr comment` ([walkthrough.md](references/walkthrough.md#comments)).
 6. **Rank the risk** of every changed file with `dcr risk-ranking` ([walkthrough.md](references/walkthrough.md#rank-the-risk)).
-7. **Show the UI changes**: up to six full-size screenshots of the running app with `dcr screenshot` ([screenshots.md](references/screenshots.md)). When one shows the screen a group's story is about, put it under that group's first step instead (`"step"`, `"side": "after"`).
+7. **Show the UI changes** with `dcr screenshot` ([screenshots.md](references/screenshots.md)): for each step whose story happens on a screen, one annotated screenshot of that screen under that step (`"step"`, `"side": "after"`); other changes worth seeing in the Overview; up to six in all. A screen you can't reach without a setting you weren't allowed to change is skipped, saying why in Review details (`--none` when none is reachable).
 8. **Run focused tests last**: the repo's documented commands, for the touched code only. Never broad suites or paused environments.
 9. **Finish**: the full review JSON (same groups, notes, findings, effort, coverage, validation, `context_paths`) with `dcr series finish --repo <root> --name <slug> --review <full.json>`, then the `dcr link` lines again.
 
