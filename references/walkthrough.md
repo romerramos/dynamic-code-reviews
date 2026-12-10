@@ -37,6 +37,16 @@ Never a `note`: behaviour worth knowing goes in the hunk's explanation, and expe
 
 A defect leads with what the user sees: the problem, steps with real screen labels and the data needed, then expected and actual. Add a cause only when the steps don't make it obvious. Separate what you saw from what you infer.
 
+### Evidence for what blocks
+
+A finding (any severity, P0 to P3) and every `blocking` comment show that the code fails, before you post them. Nothing else needs evidence: a non-blocking comment or a question stays light. Take the first of these you can:
+
+1. **In the running app**: reach the wrong state as a user would and attach it to the comment (`"comment_id"`, [screenshots.md](screenshots.md)).
+2. **A failing test**: the smallest test that shows it, run with the repo's own command for that one file, then deleted, so the checkout is as it was.
+3. **A reproduction** in the app's console or a script (a Rails runner, a node one-off) on records you made for it; remove them after. Never change data you didn't make, never a shared or production environment.
+
+End the body with `**Evidence**`: what you ran and what it showed, the output trimmed to the lines that prove it. When nothing can run (no app, no test environment), say "Not reproduced:" and why, and post it with medium confidence at most. When the evidence shows the code is right, drop the comment.
+
 ## Rank the risk
 
 Score every changed file 0–100 (likelihood × impact) against these tags, from the code and the codebase around it, never from your comment count:
