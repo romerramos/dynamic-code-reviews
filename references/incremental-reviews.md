@@ -91,7 +91,8 @@ and hunk IDs; always take current IDs from the prepared plan. A small update:
     "group": "group-2",
     "layer": "group-2-step-1",
     "file": "f3",
-    "summaries": {"f3h1": "Return a header-only CSV when no tasks are selected."}
+    "summaries": {"f3h1": "Return a header-only CSV when no tasks are selected."},
+    "titles": {"f3h1": "No tasks picked, header-only CSV"}
   }],
   "comments": [{
     "id": "empty-selection",
@@ -118,8 +119,8 @@ Update operations:
   the increment. **Current coverage and validation are mandatory**; explicitly
   say when tests were not run. Refresh linked-issue and quality assessments as
   appropriate; the draft does not carry them forward as current conclusions.
-- `items`: merge new hunk summaries into an existing group/layer/file item, or
-  create that file item. Unchanged mapped summaries stay intact. Empty-hunk
+- `items`: merge new hunk summaries (and their `titles`) into an existing group/layer/file item, or
+  create that file item. Unchanged mapped summaries and titles stay intact. Empty-hunk
   files need an item and an accurate omission/metadata explanation too.
 - `groups`: add or replace complete groups by stable `id`, with the normal group
   schema plus unique IDs on every layer. Use this when new work changes the

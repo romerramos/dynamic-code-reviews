@@ -19,7 +19,7 @@ All prose is plain text, escaped by the renderer. Do not include HTML or duplica
       "summary": "Explain this step in the group's reading order.",
       "checks": ["Only selected tasks appear in the export"],
       "flow": [],
-      "items": [{"file": "f1", "summary": "Optional file-level context.", "summaries": {"f1h1": "What this block does and why the change needs it, as in Block notes below."}}]
+      "items": [{"file": "f1", "summary": "Optional file-level context.", "summaries": {"f1h1": "What this block does and why the change needs it, as in Block notes below."}, "titles": {"f1h1": "Cover fields start empty"}}]
     }]
   }],
   "risk_ranking": {"summary": "Optional: one sentence on where the risk is.", "files": [{"file": "f2", "score": 72, "tags": ["data-volume", "shared-code"], "reason": "Reloads every conversation in the inbox on each filter change, through the action Store front checkout also uses.", "line": 11}]},
@@ -52,6 +52,8 @@ Each hunk's entry in `summaries` is the note a reader opens from the icon beside
 - If something here is risky or subtle, end by pointing at what is worth checking.
 
 The note is shown as Markdown: wrap code in backticks, and keep **bold** for the one thing to notice.
+
+Give every note a title in `titles`, under the same hunk ID: what the walkthrough's list shows for that stop, so a reader can scan a step's stops one, two, three down the list and know what each is before reading it. At most 36 characters (longer is refused), plain text, no backticks, no full stop. Name what the block does in the reader's terms, not the file or the code's names: "Cover error leaves the top box", "No cover line until picked", "Terms follow the choice". Each title in a step says something different; the note carries the detail.
 
 Good, on a migration that creates `price_inclusion_configurations`:
 

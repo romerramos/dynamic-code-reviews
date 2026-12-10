@@ -125,6 +125,7 @@ module DynamicReviews
   # A repository's critical files, chosen by the agent and approved by the reviewer, read whole:
   # each must be a file in the checkout, and there are few enough to review with care.
   SCOPE_LIMIT = 40
+  TITLE_LIMIT = 36 # a note's title, one line of the walkthrough's list
 
   def self.scope(root, paths)
     paths = Array(paths).map { |entry| entry.is_a?(Hash) ? entry['path'] : entry }
@@ -296,6 +297,11 @@ module DynamicReviews
             # Every change is placed; one that explains itself (a rename, a fixture, a one-line copy fix) may have no note.
             raise ArgumentError, "Invalid summary: #{hid}" unless hunks.dig(hid, 0) == fid && summary.is_a?(String)
             seen << hid
+          end
+          # A note's title is what the walkthrough's list shows for it: a few words that fit the list's line.
+          item.fetch('titles', {}).each do |hid, title|
+            raise ArgumentError, "Invalid title: #{hid}" unless item.fetch('summaries', {}).key?(hid) && title.is_a?(String) && !title.strip.empty?
+            raise ArgumentError, "Title too long for the list (#{title.length} > #{TITLE_LIMIT} characters): #{title}" if title.length > TITLE_LIMIT
           end
         end
       end

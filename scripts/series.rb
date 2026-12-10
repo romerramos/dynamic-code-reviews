@@ -180,7 +180,10 @@ module ReviewSeries
             next if summaries.empty? && current['files'].find { |f| f['id'] == file['file'] }['hunks'].any?
             next if file['metadata_recheck']
           end
-          item.merge('file' => file['file'], 'summaries' => summaries)
+          # A title follows its note to the range it moved to, and goes with it.
+          titles = item.fetch('titles', {}).filter_map { |hid, title| [mapping[hid]['hunk'], title] if mapping[hid] && summaries.key?(mapping[hid]['hunk']) }.to_h
+          kept = item.except('titles').merge('file' => file['file'], 'summaries' => summaries)
+          titles.empty? ? kept : kept.merge('titles' => titles)
         end
         if layer.key?('related_tests')
           remaining = layer['items'].map { |item| item['file'] }
@@ -316,6 +319,7 @@ module ReviewSeries
       existing = layer['items'].find { |i| i['file'] == item.fetch('file') }
       if existing
         existing['summaries'] = existing.fetch('summaries', {}).merge(value.fetch('summaries', {}))
+        existing['titles'] = existing.fetch('titles', {}).merge(value['titles']) if value.key?('titles')
         existing['summary'] = value['summary'] if value.key?('summary')
       else
         layer['items'] << value

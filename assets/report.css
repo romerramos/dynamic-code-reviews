@@ -1613,6 +1613,8 @@ html[data-mode="dark"] .review-bar textarea{background:transparent}
    A theme sets --list-w; --ledger-w is the width you dragged Your review to.
    ========================================================================================== */
 :root{--list-w:320px;--ledger-size:min(var(--ledger-w,400px),92vw)}
+/* Read as a walkthrough the list holds each stop's title, so it is a little wider. */
+:root:has(>body[data-reading="walkthrough"]){--list-w:340px}
 @media(min-width:1200px){
   body:not(.zen) .workspace{grid-template-columns:var(--list-w) minmax(0,1fr)}
   body.sidebar-collapsed:not(.zen) .workspace{grid-template-columns:minmax(0,1fr)}

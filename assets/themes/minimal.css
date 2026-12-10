@@ -748,7 +748,9 @@ html[data-theme^="minimal-"] #content .overview-reading .overview-comments:not(.
    beside its edge. On a laptop the list is narrower, so the Overview keeps room for Try the change
    beside its column. */
 html[data-theme^="minimal-"]{--list-w:300px}
-@media(min-width:1800px){html[data-theme^="minimal-"]{--list-w:384px}}
+/* Read as a walkthrough, the list holds each stop's title: a little wider, so a title fits its line. */
+html[data-theme^="minimal-"]:has(>body[data-reading="walkthrough"]){--list-w:340px}
+@media(min-width:1800px){html[data-theme^="minimal-"]{--list-w:384px}html[data-theme^="minimal-"]:has(>body[data-reading="walkthrough"]){--list-w:384px}}
 html[data-theme^="minimal-"] .ledger-hide{display:none}
 /* The toolbar's middle is the Overview's first line. */
 html[data-theme^="minimal-"]{--panel-icon-top:25px}

@@ -71,6 +71,15 @@ module ReviewChecks
         rejects("Accepted stage #{bad.inspect}") { DynamicReviews.validate(snapshot, review.merge('stage' => bad)) }
       end
     end
+    checks["takes a note's title that fits the list's line, and only on a note"] = lambda do
+      snapshot = {'files' => [{'id' => 'f1', 'path' => 'app/value.rb', 'hunks' => [{'id' => 'f1h1'}]}]}
+      item = {'file' => 'f1', 'summaries' => {'f1h1' => 'Returns two.'}}
+      review = ->(titles) { {'groups' => [{'layers' => [{'items' => [item.merge('titles' => titles)]}]}]} }
+      DynamicReviews.validate(snapshot, review.({'f1h1' => 'Returns two'}))
+      [{'f1h1' => 'x' * 37}, {'f1h1' => ' '}, {'f1h2' => 'No such note'}, {'f1h1' => 2}].each do |bad|
+        rejects("Accepted titles #{bad.inspect}") { DynamicReviews.validate(snapshot, review.(bad)) }
+      end
+    end
     checks["takes the change's issue as its key and its own page in Linear"] = lambda do
       snapshot = {'files' => [{'id' => 'f1', 'path' => 'app/value.rb', 'hunks' => []}]}
       review = {'groups' => [{'layers' => [{'items' => [{'file' => 'f1'}]}]}]}

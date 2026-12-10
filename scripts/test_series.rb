@@ -72,9 +72,10 @@ module SeriesChecks
       current = {'files' => [{'id' => 'f9', 'path' => 'x.rb', 'hunks' => [new_hunk]}]}
       result = ReviewSeries.compare(old, current)
       assert(result['mapping']['f2h1']['new_offset'] == 12, 'New-side remap lost offset')
-      review = {'groups' => [{'layers' => [{'items' => [{'file' => 'f2', 'summaries' => {'f2h1' => 'Explanation'}}]}]}], 'comments' => [{'id' => 'note', 'hunk' => 'f2h1', 'side' => 'new', 'start' => 10, 'end' => 11}]}
+      review = {'groups' => [{'layers' => [{'items' => [{'file' => 'f2', 'summaries' => {'f2h1' => 'Explanation'}, 'titles' => {'f2h1' => 'Short title'}}]}]}], 'comments' => [{'id' => 'note', 'hunk' => 'f2h1', 'side' => 'new', 'start' => 10, 'end' => 11}]}
       remapped = ReviewSeries.draft_review(review, current, result)
       assert(remapped['comments'][0].values_at('hunk', 'start', 'end') == ['f9h1', 22, 23], 'Comment did not follow content')
+      assert(remapped.dig('groups', 0, 'layers', 0, 'items', 0, 'titles') == {'f9h1' => 'Short title'}, "A note's title did not follow its note")
       current['files'][0]['hunks'] << new_hunk.merge('id' => 'f9h2')
       assert(ReviewSeries.compare(old, current)['mapping'].empty?, 'Ambiguous identical ranges were reused')
     end

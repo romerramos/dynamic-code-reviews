@@ -1166,8 +1166,9 @@
         // stops under it. The stop being read is marked as the page scrolls; pressing one goes to it.
         // A component stays one row, as everywhere, with the stops of its Ruby and Template under it.
         const stopRow = stop => {
-          const words = stop.text.split('\n')[0].replace(/`|\*\*/g, '');
-          return `<li class="nav-stop"><button type="button" data-stop-link="${stop.n}" aria-current="${stop.n === stopAt ? 'location' : 'false'}" aria-label="${escape(`Stop ${stop.n}: ${words}`)}" title="${escape(words)}"><span class="nav-stop-number" aria-hidden="true">${stop.n}</span><span class="nav-stop-text">${escape(words)}</span></button></li>`;
+          const note = stop.text.split('\n')[0].replace(/`|\*\*/g, '');
+          const words = stop.title || note;
+          return `<li class="nav-stop"><button type="button" data-stop-link="${stop.n}" aria-current="${stop.n === stopAt ? 'location' : 'false'}" aria-label="${escape(`Stop ${stop.n}: ${words}`)}" title="${escape(note)}"><span class="nav-stop-number" aria-hidden="true">${stop.n}</span><span class="nav-stop-text">${escape(words)}</span></button></li>`;
         };
         const read = !focusMode && state.view === layer.id ? stepStops(layer) : null;
         const stops = read ? read.map(entry => {
@@ -2652,7 +2653,9 @@
       const scoped = diff && scopedHunks(layer, item, file, diff);
       const hunks = scoped ? scoped.hunks : file.hunks.filter(hunk => Object.hasOwn(item.summaries || {}, hunk.id));
       const summaries = scoped ? scoped.summaries : item.summaries || {};
-      return {item, file, stops: hunks.filter(hunk => summaries[hunk.id]).map(hunk => ({n: ++count, hunk: hunk.id, text: summaries[hunk.id]}))};
+      // A note's title, when its author wrote one, is what the list shows; in a scope it is the title of the branch change's note.
+      const title = hunk => (item.titles || {})[scoped ? noteSource.get(hunk.id) : hunk.id];
+      return {item, file, stops: hunks.filter(hunk => summaries[hunk.id]).map(hunk => ({n: ++count, hunk: hunk.id, text: summaries[hunk.id], title: title(hunk)}))};
     });
   }
   const stopKey = (path, hunk) => `${path}\n${hunk}`;

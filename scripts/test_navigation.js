@@ -624,7 +624,7 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   const model = {id:'m0', path:'app/models/message.rb', state:'changed', hunks:[hunk('b1', 2, 'first_change'), hunk('b2', 30, 'second_change')], patch:'example'};
   const job = {id:'j0', path:'app/jobs/deliver_job.rb', state:'changed', hunks:[hunk('j1', 5, 'job_change')], patch:'example'};
   const steps = [
-    {title:'Assign messages', layers:[{title:'Assign messages', summary:'Assigns.', items:[{file:'m0', summaries:{b1:'Explains the first change.', b2:'Explains the second change.'}}]}]},
+    {title:'Assign messages', layers:[{title:'Assign messages', summary:'Assigns.', items:[{file:'m0', summaries:{b1:'Explains the first change.', b2:'Explains the second change.'}, titles:{b2:'Second change'}}]}]},
     {title:'Deliver them', layers:[{title:'Deliver them', summary:'Delivers.', items:[{file:'j0', summaries:{j1:'Explains the job.'}}]}]}
   ];
   const since = {revision:1, files:[{id:'s0', path:model.path, state:'changed', hunks:[hunk('s0h1', 30, 'updated_change')]}]};
@@ -636,7 +636,7 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.lastUpdateTest = {select, markViewed, goAfterLastStep, files, layers};\n})();'), sandbox);
   const ui = sandbox.lastUpdateTest;
   ui.select(ui.layers[0].id);
-  assert.match(get('navigation').innerHTML, /data-stop-link="1"[^]*Explains the first change\.[^]*data-stop-link="2"[^]*Explains the second change\./, 'The open step lists its stops in the page\'s order');
+  assert.match(get('navigation').innerHTML, /data-stop-link="1"[^]*Explains the first change\.[^]*data-stop-link="2"[^]*title="Explains the second change\."><span class="nav-stop-number" aria-hidden="true">2<\/span><span class="nav-stop-text">Second change</, 'The open step lists its stops in the page\'s order, each by its title when it has one, its note on hover');
   assert(get('content').innerHTML.includes('data-stop="2"'), 'The page numbers its notes as the list does');
   ui.markViewed(ui.files.get('m0'), true);
   const nav = listeners.click.slice(clicksBefore).find(listener => String(listener).includes('[data-scope]'));
