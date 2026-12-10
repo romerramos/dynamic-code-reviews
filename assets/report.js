@@ -4984,6 +4984,7 @@
   // Declared as a function so what runs while the page is being built can already ask for it.
   function queueBar() { if (queueBar.pending) return; queueBar.pending = true; requestAnimationFrame(updateBar); }
   $('bar-action').addEventListener('click', () => { barRun?.(); queueBar(); });
+  document.addEventListener('dcr:agent', queueBar); // the agent took something, or finished it
   $('bar-back').addEventListener('click', () => definitionBack());
   $('bar-meta').addEventListener('click', () => { if ($('bar-meta').classList.contains('is-link') && !$('bar-meta').dataset.dcrShow && !$('bar-meta').matches('[data-open-send],[data-gh-finish]')) document.querySelector('.dcr-todo-link')?.click(); });
   $('bar-left').addEventListener('click', () => $('bar-meta').click());

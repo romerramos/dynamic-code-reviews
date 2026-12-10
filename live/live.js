@@ -111,8 +111,17 @@
     toast.textContent = message;
     setTimeout(() => { toast.hidden = true; }, 3500);
   };
+  // What is on its way to the agent, by thread: the bar and the thread's control say so from the
+  // click, not once the server answers. fix: a change to the code (Fix, Apply, Act on this).
+  const sending = new Map();
+  const whileSending = async (id, fix, work) => {
+    sending.set(id, {fix});
+    renderAgent(); decorate();
+    try { return await work(); }
+    finally { sending.delete(id); renderAgent(); decorate(); }
+  };
   // The one way a comment reaches the agent: its captured code, the comment and an optional note.
-  const sendComment = async (id, note = '') => {
+  const sendComment = (id, note = '') => whileSending(id, false, async () => {
     const comment = comments().find(entry => entry.id === id);
     if (!comment) throw new Error('This comment is not part of the review.');
     if (note) await api('/api/message', {key, id, body: note});
@@ -120,14 +129,13 @@
     await api('/api/send', {key, items: [{id, text: tools.sendText(snapshot, review, comment, note, threads[id])}], adversaries: also.length > 0});
     await refresh();
     return also;
-  };
+  });
   // The adversaries a message to this thread asks too, if its + is ticked; unticks it either way.
   const takeAdversaries = id => {
     const asked = withAdversaries.has(id) ? askable() : [];
     withAdversaries.delete(id);
     return asked;
   };
-  const sentWith = (text, asked) => asked.length ? `${text.replace(/\.$/, '')}; ${tools.names(asked.map(entry => tools.agentInfo(entry.agent).name))} answer${asked.length > 1 ? '' : 's'} beside it.` : text;
 
   // --- thread cards ------------------------------------------------------------------------
   // The conversation under a comment is a plain thread: who, when, then the text. A line above it
@@ -313,7 +321,7 @@
       const writing = !form.hidden;
       const mode = writing ? form.dataset.mode || 'reply' : null;
       const narrow = !writing && (narrowCards.matches || (!sent && action?.kind === 'none'));
-      const fixing = thread?.fix?.state === 'requested';
+      const fixing = thread?.fix?.state === 'requested' || !!sending.get(id)?.fix;
       const other = !fixing && fixingId();
       // While its change runs, the control says so (Fixing…), whatever was said in the thread since.
       const first = writing ? (mode === 'act' ? fix : act) : action?.act && (fixing || (!sent && action.kind !== 'answer')) ? fix : act;
@@ -384,24 +392,22 @@
   // when that saved a revision the page opens it, where the reader was.
   const refusals = new Map();
   const refuse = (id, message) => { refusals.set(id, message); document.querySelectorAll(`.dcr-thread[data-dcr="${CSS.escape(id)}"]`).forEach(refreshBlock); };
-  const askFix = async (id, action, comment, note) => {
+  // The button and the bar say it is happening from the click; the thread says the rest, no toast.
+  const askFix = (id, action, comment, note) => whileSending(id, true, async () => {
     refusals.delete(id);
     const result = await api('/api/fix', {key, id, ask: action.kind, ...(note === null ? {} : {note}), text: tools.sendText(snapshot, review, comment, note || '', threads[id])});
-    const unheard = heard() === false ? ' No agent is listening yet; it starts when your agent picks it up.' : '';
-    const said = result.outdated ? 'This comment\'s code had already changed in your checkout. The review is updated; nothing was sent.'
-      : `Your agent is on it.${result.followed ? ' This review now shows your checkout.' : result.revision ? ' The review was updated to your checkout first.' : ''}${unheard}`;
     if (result.revision) {
-      try { sessionStorage.setItem(updatedKey, said); } catch { /* the Overview says it too */ }
+      // The review moved to your checkout first: the page opens it, still saying the agent works.
       history.replaceState(null, '', `/${location.hash}`);
       location.reload();
-      return false;
+      return new Promise(() => {}); // the page is going; nothing more to draw
     }
     await refresh();
     staleAt = 0; checkStale();
-    flash(said);
+    if (result.outdated) refuse(id, 'This comment\'s code had already changed in your checkout. The review is updated; nothing was sent.');
     return true;
-  };
-  const fixingId = () => Object.keys(threads).find(id => threads[id].fix?.state === 'requested' && Date.now() - Date.parse(threads[id].fix.at) < 3600000);
+  });
+  const fixingId = () => [...sending].find(([, entry]) => entry.fix)?.[0] || Object.keys(threads).find(id => threads[id].fix?.state === 'requested' && Date.now() - Date.parse(threads[id].fix.at) < 3600000);
   // The listening agent's mark, on the control that sends to it.
   const agentMark = () => listener ? UI.Avatar({agent: listener, size: 'sm'}) : ico('sparkles');
   // The control carries the agent's mark once, on its button; what is in its menu goes to the
@@ -620,8 +626,7 @@
     }
     button.disabled = true;
     try {
-      const asked = await sendComment(id);
-      flash(sentWith(tools.statusModel(threads[id], heard())?.text || 'Sent to your agent.', asked));
+      await sendComment(id);
     } catch (error) { flash(error.message); }
     finally { button.disabled = !online; }
   });
@@ -651,7 +656,7 @@
         document.querySelectorAll(`.dcr-thread[data-dcr="${CSS.escape(id)}"] textarea`).forEach(other => { other.value = ''; });
         form.hidden = true;
         delete form.dataset.mode;
-        if (mode === 'answer') { await refresh(); flash(`Sent to your agent.${heard() === false ? ' No agent is listening yet; it starts when your agent picks it up.' : ''}`); }
+        if (mode === 'answer') await refresh();
       } catch (error) { mode === 'act' ? refuse(id, error.message) : flash(error.message); }
       finally {
         if (change) { delete form.dataset.mode; delete form.dataset.change; }
@@ -661,15 +666,16 @@
       return;
     }
     try {
-      const asked = takeAdversaries(id);
-      await api('/api/message', {key, id, body: text, adversaries: asked.length > 0});
-      drafts.delete(id);
-      document.querySelectorAll(`.dcr-thread[data-dcr="${CSS.escape(id)}"] textarea`).forEach(other => { other.value = ''; });
-      if (!ledger) form.hidden = true;
-      await refresh();
-      // In Your review the conversation itself shows the reply and what happens next.
-      if (!ledger) flash(sentWith(tools.statusModel(threads[id], heard())?.text || 'Reply sent to your agent.', asked));
-      else if (field.isConnected) { field.focus(); const scroller = block.querySelector('.dcr-scroll'); scroller.scrollTop = scroller.scrollHeight; }
+      await whileSending(id, false, async () => {
+        const asked = takeAdversaries(id);
+        await api('/api/message', {key, id, body: text, adversaries: asked.length > 0});
+        drafts.delete(id);
+        document.querySelectorAll(`.dcr-thread[data-dcr="${CSS.escape(id)}"] textarea`).forEach(other => { other.value = ''; });
+        if (!ledger) form.hidden = true;
+        await refresh();
+      });
+      // The conversation itself shows the reply and what happens next; the bar, that the agent is on it.
+      if (ledger && field.isConnected) { field.focus(); const scroller = block.querySelector('.dcr-scroll'); scroller.scrollTop = scroller.scrollHeight; }
     } catch (error) { flash(error.message); }
     finally { form.querySelector('[type="submit"]').disabled = !online; }
   });
@@ -1479,7 +1485,6 @@
       if (!changed.length) return;
       try {
         for (const id of changed) await sendComment(id);
-        flash(changed.length === 1 ? 'Saved and sent to your agent.' : `Saved and sent ${changed.length} comments.`);
       } catch (error) { flash(`Saved, but not sent: ${error.message}`); }
     });
   }
@@ -1498,10 +1503,9 @@
     syncComposerAdv();
     try {
       bubbleFor = {id, at: Date.now()};
-      const asked = await sendComment(id);
-      // A theme with the bubble says it there; the others in the toast.
+      await sendComment(id);
+      // A theme with the bubble says it there; the others in the bar.
       if (bubble.isConnected && getComputedStyle(bubble).display !== 'none') renderBubble();
-      else flash(sentWith(tools.statusModel(threads[id], heard())?.text || 'Saved and sent to your agent.', asked));
     }
     catch (error) { bubbleFor = null; renderBubble(); flash(`Saved, but not sent: ${error.message}`); }
   });
@@ -1559,10 +1563,8 @@
       sendAll.disabled = true;
       try {
         const items = ids.map(id => ({id, text: tools.sendText(snapshot, review, comments().find(comment => comment.id === id), '', threads[id])}));
-        await api('/api/send', {key, items});
         sendDialog.close();
-        await refresh();
-        flash(ids.length === 1 ? 'Sent to your agent.' : `Sent ${ids.length} comments to your agent.`);
+        await whileSending(ids[0], false, async () => { await api('/api/send', {key, items}); await refresh(); });
       } catch (error) { flash(error.message); sendAll.disabled = false; }
     });
   }
@@ -1592,7 +1594,7 @@
     const button = event.target.closest('[data-dcr-row-send]');
     if (!button) return;
     button.disabled = true;
-    try { flash(sentWith('Sent to your agent.', await sendComment(button.dataset.dcrRowSend))); }
+    try { await sendComment(button.dataset.dcrRowSend); }
     catch (error) { flash(error.message); button.disabled = false; }
   });
 
@@ -1751,10 +1753,15 @@
     const ran = listenerModel ? globalThis.ReviewTools.modelText(listenerModel.model, listenerModel.effort) : '';
     presence.dataset.ran = model.face ? `${tools.agentInfo(model.face).name}${ran ? ` · ${ran}` : ''}` : '';
     // A change the agent is making for a comment, for the bar to say and to take you to it.
-    const working = fixingId();
-    const kind = working ? changeOf(working)?.kind : null;
-    presence.dataset.working = working ? kind === 'apply' ? 'Applying 1 fix' : kind === 'fix' ? 'Fixing 1 comment' : 'Working on 1 change' : '';
-    presence.dataset.workingId = working || '';
+    // Else a message on its way, then one the agent is answering: the bar's trail runs for each.
+    const fixing = fixingId();
+    const kind = fixing ? changeOf(fixing)?.kind : null;
+    const name = listener ? tools.agentInfo(listener).name : 'your agent';
+    const answering = !fixing && model.tone === 'work' ? Object.keys(threads).find(id => threads[id].delivery === 'delivered') || '' : '';
+    const posting = !fixing && sending.keys().next().value;
+    presence.dataset.working = fixing ? kind === 'apply' ? 'Applying 1 fix' : kind === 'fix' ? 'Fixing 1 comment' : 'Working on 1 change'
+      : posting ? `Sending to ${name}` : model.tone === 'work' ? `${name[0].toUpperCase()}${name.slice(1)} is ${answering ? 'answering' : 'working'}` : '';
+    presence.dataset.workingId = fixing || posting || answering;
     const face = `<span class="ui-presence">${UI.Avatar({agent: model.face, size: 'sm'})}${UI.PresenceDot(model.tone)}</span>`;
     const faceSlot = presence.querySelector('.dcr-presence-face');
     if (faceSlot.dataset.html !== face) { faceSlot.innerHTML = face; faceSlot.dataset.html = face; }
@@ -1772,6 +1779,7 @@
     renderPresenceCard(model);
     renderAdversaries();
     syncComposerAdv();
+    document.dispatchEvent(new Event('dcr:agent')); // the bar says it at once
   };
   const placePresenceCard = () => {
     const box = presence.getBoundingClientRect();
