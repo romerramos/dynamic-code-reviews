@@ -765,3 +765,7 @@ html[data-theme^="minimal-"] body:not(.zen) .page-bar{padding:0 16px 0 18px;colo
 [data-theme^="minimal-"] :is(.range-note,.step-overview .lead) code{padding:1px 5px;background:color-mix(in srgb,var(--ink) 10%,transparent);color:var(--ink)}
 [data-theme^="minimal-"] .diff-table .hunk-gap td{background:var(--minimal-soft)}
 [data-theme^="minimal-"] .step-end{border-color:var(--line)}
+
+/* A walkthrough step's stops sit under their file's name, not its checkbox, and each file starts a little group. */
+[data-theme^="minimal-"] #navigation .nav-stops>.nav-stop>button{min-height:24px;padding:2px 8px 2px 30px}
+[data-theme^="minimal-"] #navigation .nav-stops>li:is(:has(>.nav-file),.nav-component):not(:first-child){margin-top:10px}

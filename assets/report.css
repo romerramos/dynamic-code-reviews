@@ -1761,12 +1761,13 @@ dialog.modal>.modal-box{max-height:calc(100dvh - 32px)}
 /* A walkthrough step's stops in the list, each under its file in the page's order: a numbered dot and
    the note's first words. The stop being read is marked as the page scrolls. A folded file on the page
    says which stops it holds, so the count never jumps. */
-.sidebar nav .nav-stop>button{display:flex;align-items:center;gap:8px;width:100%;min-height:24px;margin:0;padding:2px 8px 2px 28px;border:0;border-radius:calc(6px * var(--round));background:transparent;color:var(--muted);font:12.5px/1.35 var(--review-font-family);text-align:left}
-.sidebar nav .nav-stop>button:hover{color:var(--ink)}
-.sidebar nav .nav-stop>button[aria-current="location"]{background:var(--bg-neutral-2);color:var(--ink)}
+#navigation .nav-stops>.nav-stop>button{display:flex;align-items:center;gap:8px;width:100%;min-height:24px;margin:0;padding:2px 8px 2px 30px;border:0;border-radius:calc(6px * var(--round));background:transparent;color:var(--muted);font:12.5px/1.35 var(--review-font-family);text-align:left}
+#navigation .nav-stops>.nav-stop>button:hover{color:var(--ink)}
+#navigation .nav-stops>.nav-stop>button[aria-current="location"]{background:var(--bg-neutral-2);color:var(--ink)}
 .nav-stop-number{flex:none;display:grid;place-items:center;width:18px;height:18px;border:1px solid var(--line);border-radius:50%;font:600 10.5px/1 var(--review-font-family);font-variant-numeric:tabular-nums}
 .nav-stop>button[aria-current="location"] .nav-stop-number{border-color:var(--ink);background:var(--ink);color:var(--surface)}
 .nav-stop-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sidebar nav .nav-stops>li+li:has(>.nav-file){margin-top:4px}
+/* Its dot sits under the file's name, not its checkbox, and each file starts a little group. */
+#navigation .nav-stops>li:is(:has(>.nav-file),.nav-component):not(:first-child){margin-top:10px}
 .file-card .file-stops{display:none;flex:none;color:var(--muted);font-size:12px;white-space:nowrap}
 .file-card:not([open])>summary .file-stops{display:inline}

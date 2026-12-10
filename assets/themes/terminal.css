@@ -445,3 +445,6 @@ html[data-mode="dark"][data-theme^="terminal-"] #review-bar.is-working{--trail-b
 [data-theme^="terminal-"] .stop-number{display:block;width:auto;height:auto;margin:0 1ch 0 0;border-radius:0;background:transparent;color:var(--accent);font:700 13px/1.75 var(--mono);white-space:nowrap}
 [data-theme^="terminal-"] .stop-number::before{content:"["}
 [data-theme^="terminal-"] .stop-number::after{content:"]"}
+
+/* A walkthrough step's stops sit under their file's name, not its checkbox, and each file starts a little group. */
+[data-theme^="terminal-"] #navigation .nav-stops>.nav-stop>button{min-height:24px;padding:2px 1ch 2px 27px}
