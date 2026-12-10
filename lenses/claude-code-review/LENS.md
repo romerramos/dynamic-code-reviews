@@ -26,7 +26,7 @@ Add none of your own. Your walkthrough may still ask a `question` where the code
 | CONFIRMED / PLAUSIBLE | the finding's confidence: high / medium |
 | failure_scenario | the comment's body: what the user does and sees, then the cause |
 
-Rewrite each in this skill's voice (SKILL.md, walkthrough.md), but keep its claim, its line and its failure scenario: never soften or extend them. Before posting an `important` one, show its failure scenario happening ("Evidence for what blocks" in walkthrough.md); the skill's verifiers reasoned about it, the evidence proves it. One the evidence disproves is dropped and said in Review details. When it reports the same defect in several places, write one comment on the first that names every other line, so one fix covers all of them. Place each comment when your reading order reaches its line.
+Rewrite each in this skill's voice (SKILL.md, walkthrough.md), but keep its claim, its line and its failure scenario: never soften or extend them. Before posting an `important` one, show its failure scenario happening the way it would really happen ("Evidence for what blocks" in walkthrough.md); the skill's verifiers reasoned about it, the evidence proves it. One you can't reproduce, or can reach only from a state the app never gets into, becomes a non-blocking `suggestion` with no finding; one the evidence disproves is dropped. Say both in Review details. When it reports the same defect in several places, write one comment on the first that names every other line, so one fix covers all of them. Place each comment when your reading order reaches its line.
 
 ## Each later revision: only what changed
 

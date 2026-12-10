@@ -39,13 +39,19 @@ A defect leads with what the user sees: the problem, steps with real screen labe
 
 ### Evidence for what blocks
 
-A finding (any severity, P0 to P3) and every blocking `issue` or `suggestion` show that the code fails, before you post them. Nothing else needs evidence: a non-blocking comment or a question, which asks for what you can't know, stays light. Take the first of these you can:
+A finding (any severity, P0 to P3) and every blocking `issue` or `suggestion` show that the code fails, before you post them. Nothing else needs evidence: a non-blocking comment or a question, which asks for what you can't know, stays light.
 
-1. **In the running app**: reach the wrong state as a user would and attach it to the comment (`"comment_id"`, [screenshots.md](screenshots.md)).
-2. **A failing test**: the smallest test that shows it, run with the repo's own command for that one file, then deleted, so the checkout is as it was.
-3. **A reproduction** in the app's console or a script (a Rails runner, a node one-off) on records you made for it; remove them after. Never change data you didn't make, never a shared or production environment.
+**Reach it the way it would really happen.** Start from a state the app can get into on its own: what a customer, an operator or a job does, on data the app's own rules allow. A failure you only reach by forcing a record past its validations, faking a service into an impossible answer, or imagining a volume the project doesn't have is not a defect of this change: post it, if at all, as a non-blocking `suggestion` that names that trigger. Assume a company of real but moderate size: customers and data that grow, not hyperscale. A repository's `REVIEW.md` or `CLAUDE.md` that says otherwise wins. Scale never excuses broken access control, exposed credentials, wrong money or lost data: those stay blocking whenever they can happen.
 
-End the body with `**Evidence**`: what you ran and what it showed, the output trimmed to the lines that prove it. When nothing can run (no app, no test environment), say "Not reproduced:" and why, and post it with medium confidence at most. When the evidence shows the code is right, drop the comment.
+Then show it, the first way that fits:
+
+1. **What a user can see, in the running app**: do it as they would and attach the screen that shows it going wrong (`"comment_id"`, [screenshots.md](screenshots.md)). A failure on a screen gets its screenshot, not only a test.
+2. **What no screen shows, a failing test**: the smallest one, run with the repo's own command for that one file, then deleted, so the checkout is as it was.
+3. **Otherwise a reproduction** in the app's console or a script (a Rails runner, a node one-off) on records you made for it; remove them after. Never change data you didn't make, never a shared or production environment.
+
+End the body with `**Evidence**`, the proof itself so the reader can check it or run it again: the screenshot; or the test or script in a short fenced block, the command, and the output trimmed to the lines that fail. Never just "it failed".
+
+What you couldn't reproduce is not blocking: you don't know it needs fixing. Post it as a non-blocking `question` or `suggestion` saying what you tried, and no finding. When the evidence shows the code is right, drop the comment.
 
 ## Rank the risk
 
