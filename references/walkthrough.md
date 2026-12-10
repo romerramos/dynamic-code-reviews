@@ -39,7 +39,7 @@ A defect leads with what the user sees: the problem, steps with real screen labe
 
 ### Evidence for what blocks
 
-A finding (any severity, P0 to P3) and every `blocking` comment show that the code fails, before you post them. Nothing else needs evidence: a non-blocking comment or a question stays light. Take the first of these you can:
+A finding (any severity, P0 to P3) and every blocking `issue` or `suggestion` show that the code fails, before you post them. Nothing else needs evidence: a non-blocking comment or a question, which asks for what you can't know, stays light. Take the first of these you can:
 
 1. **In the running app**: reach the wrong state as a user would and attach it to the comment (`"comment_id"`, [screenshots.md](screenshots.md)).
 2. **A failing test**: the smallest test that shows it, run with the repo's own command for that one file, then deleted, so the checkout is as it was.
