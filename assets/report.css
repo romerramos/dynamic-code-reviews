@@ -302,6 +302,9 @@ dialog>article>:not(header,footer){padding-inline:25px}dialog>article>header{bac
 #navigation .nav-scope:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:2px}
 #navigation .nav-scope-last{margin-left:auto;display:grid;place-items:center;padding:0 4px 6px;color:var(--muted)}
 #navigation .nav-scope-last .review-icon{width:15px;height:15px}
+/* Chosen, the last update says its name beside its icon, on the tabs' line. */
+#navigation .nav-scope-last[aria-selected="true"]{display:flex;align-items:center;gap:5px;padding:0 0 7px;color:var(--ink)}
+#navigation .nav-scope-last[aria-selected="true"] small{align-self:baseline}
 #navigation .nav-scope-note{margin:12px 8px 0;font-size:12px;color:var(--muted)}
 #navigation .nav-scope-rest{margin-top:20px}
 .sidebar nav .nav-group-title { margin: 16px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--muted); }
@@ -1506,6 +1509,9 @@ body:not(.navigation-open) .sidebar{position:relative}
 .sidebar-footer .progress-need{grid-column:1 / 3;grid-row:1;font-size:12px}
 .sidebar-footer #progress{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sidebar-footer progress{grid-column:1 / 3;grid-row:2;width:100%}
+/* In Last update the foot counts that update; what the PR still holds besides is the line under its bar. */
+.sidebar-footer .progress-rest{grid-column:1 / 3;grid-row:3;font-size:12px;color:var(--muted)}
+.sidebar-footer .progress-rest[hidden]{display:none}
 .sidebar-footer .dcr-todo-link{display:none}
 .sidebar .sidebar-top{display:flex;align-items:center;gap:6px;margin-bottom:18px}
 .sidebar .sidebar-top #search{flex:1;min-width:0;height:36px;min-height:36px;margin:0}
@@ -1627,21 +1633,27 @@ html[data-mode="dark"] .review-bar textarea{background:transparent}
 @media(min-width:741px) and (max-width:1199px){
   
   .sidebar-scrim{inset:var(--chrome-h) 0 var(--status-h) 0}
-  /* The panels' icons float at the page's top corners here, over a pinned file header too: the page
-     keeps a gutter on each side for them. */
-  :root{--page-gutter:60px}
-  main#content{padding-inline:var(--page-gutter)}
 }
-/* The panels' icons: the list's own close sits beside its finder; when the list is closed, its icon
-   waits at the page's top left. Your review's waits at the top right. */
+/* The panels' icons: the list's own close sits beside its finder. When the list is closed its icon
+   starts the page's toolbar, and Your review's ends it: an opaque row above the page, so no icon
+   ever sits on the code. Between them the toolbar says where you are in a walkthrough step: the
+   step and file once its title has scrolled away, and the stop being read. */
 .sidebar-hide{display:grid;flex:none}
-/* Both icons sit on one line; a theme moves the line with --panel-icon-top. */
+/* The line a theme lines its Overview up with (the toolbar's middle). */
 :root{--panel-icon-top:calc(var(--chrome-h) + 12px)}
-/* From a tablet up the panels' icons sit in the page's corners; on a phone they are in the bar. */
+.page-bar{display:none}
+/* From a tablet up the toolbar is above the page; on a phone the icons are in the bar. */
 @media(min-width:741px){
-  body:not(.list-open):not(.zen) .sidebar-show{display:grid;position:fixed;top:var(--panel-icon-top);left:18px;z-index:30}
-  body:not(.ledger-open):not(.zen):not(.on-overview) .ledger-show{display:grid;position:fixed;top:var(--panel-icon-top);right:18px;z-index:30}
+  body:not(.zen) .page-bar{flex:none;display:flex;align-items:center;gap:12px;min-height:52px;padding:0 18px;border-bottom:1px solid transparent;background:var(--surface);color:var(--muted);font-size:12.5px}
+  body:not(.zen) .page-bar.is-scrolled{border-bottom-color:var(--line)}
+  body:not(.list-open):not(.zen) .page-bar .sidebar-show{display:grid}
+  body:not(.ledger-open):not(.zen):not(.on-overview) .page-bar .ledger-show{display:grid}
 }
+/* An agent app's side panel has its own bar on top (embed-bar), with the way to Your review. */
+html[data-embed] .page-bar{display:none}
+.page-where{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-where code{font:12px var(--mono);color:var(--ink)}
+.page-stop{flex:none;font-variant-numeric:tabular-nums}
 :is(.sidebar-show,.ledger-show,.bar-review) .when-open{display:none}
 body.list-open .sidebar-show .when-open,body.ledger-open :is(.ledger-show,.bar-review) .when-open{display:contents}
 body.list-open .sidebar-show .when-closed,body.ledger-open :is(.ledger-show,.bar-review) .when-closed{display:none}
@@ -1711,6 +1723,10 @@ dialog.modal>.modal-box{max-height:calc(100dvh - 32px)}
 .step-checks h2{margin:20px 0 6px;font-size:13px;font-weight:600}
 .step-end{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;margin-top:48px;padding:20px 0;border-top:1px solid var(--line-neutral-2);color:var(--muted);font-size:13px}
 .step-end .step-progress{flex:1}
+/* Having read all of Last update, the last step says so above its buttons, in the page's own words. */
+.step-end .step-after{flex:0 0 100%;margin-bottom:6px;color:var(--ink)}
+.step-end .step-after h2{margin:0;font-size:17px;font-weight:600}
+.step-end .step-after p{margin:8px 0 0;max-width:680px;color:var(--muted);font-size:15px;line-height:1.6}
 /* The guide's pictures: the same thing before the change and after it. Under a step's opening words
    they take the column, side by side when there is room; under a note, and in the side panel, they
    are small, two side by side, and a press opens one large. */
@@ -1741,3 +1757,16 @@ dialog.modal>.modal-box{max-height:calc(100dvh - 32px)}
 .note-show-ui:hover:not(:disabled){color:var(--ink);border-color:var(--ink-neutral-5)}
 .note-show-ui:disabled{cursor:default;border-style:dashed}
 .note-show-ui .review-icon{width:14px;height:14px}
+
+/* A walkthrough step's stops in the list, each under its file in the page's order: a numbered dot and
+   the note's first words. The stop being read is marked as the page scrolls. A folded file on the page
+   says which stops it holds, so the count never jumps. */
+.sidebar nav .nav-stop>button{display:flex;align-items:center;gap:8px;width:100%;min-height:24px;margin:0;padding:2px 8px 2px 28px;border:0;border-radius:calc(6px * var(--round));background:transparent;color:var(--muted);font:12.5px/1.35 var(--review-font-family);text-align:left}
+.sidebar nav .nav-stop>button:hover{color:var(--ink)}
+.sidebar nav .nav-stop>button[aria-current="location"]{background:var(--bg-neutral-2);color:var(--ink)}
+.nav-stop-number{flex:none;display:grid;place-items:center;width:18px;height:18px;border:1px solid var(--line);border-radius:50%;font:600 10.5px/1 var(--review-font-family);font-variant-numeric:tabular-nums}
+.nav-stop>button[aria-current="location"] .nav-stop-number{border-color:var(--ink);background:var(--ink);color:var(--surface)}
+.nav-stop-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sidebar nav .nav-stops>li+li:has(>.nav-file){margin-top:4px}
+.file-card .file-stops{display:none;flex:none;color:var(--muted);font-size:12px;white-space:nowrap}
+.file-card:not([open])>summary .file-stops{display:inline}

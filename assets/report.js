@@ -63,6 +63,8 @@
   const scopeNow = () => state.scope === 'uncommitted' && uncommittedView || state.scope === 'last' && lastView ? state.scope : 'branch';
   const scopeDiff = scope => scope === 'last' ? lastView : scope === 'uncommitted' ? uncommittedView : null;
   const scopeName = view => view === 'since' ? `Last update, revision ${review.history.revision}` : 'Not committed';
+  // What a scope is called wherever the page says which one you read: its tab, a step's top line, the bar.
+  const scopeTitle = scope => scope === 'last' ? 'Last update' : scope === 'uncommitted' ? 'Not committed' : review.history?.origin_mode === 'pr' ? 'PR' : 'Branch';
   // The walkthrough reads Not committed and Last update too: a step shows only that scope's files,
   // each with that scope's own diff. Both diffs end at the working tree, so a change's note stays on
   // the scope's change that overlaps it, by line in the file as it is now.
@@ -71,6 +73,12 @@
   // A step holds a file in a scope when some of that file's changes there are this step's to explain.
   const stepHolds = (layer, item, diff) => (scopedHunks(layer, item, files.get(item.file), diff)?.hunks.length || 0) > 0;
   const inScope = layer => { const diff = stepDiff(); return !diff || layer.items.some(item => stepHolds(layer, item, diff)); };
+  // The steps read in this scope, and where a step is among them: 'Last update · step 3 of 3'.
+  const stepSequence = () => layers.filter(layer => inScope(layer) || layer.id === state.view);
+  const stepPlace = layer => {
+    const sequence = stepSequence();
+    return `${review.history && !focusMode ? `${scopeTitle(scopeNow())} · step` : 'Step'} ${sequence.indexOf(layer) + 1} of ${sequence.length}`;
+  };
   const scopedLayer = layer => {
     const diff = stepDiff();
     if (!diff) return layer;
@@ -120,13 +128,25 @@
     const yours = [...files.values()].filter(file => !verdict?.files || verdict.files[file.path] === 'human');
     return {yours, left: yours.filter(file => !fileViewed(file))};
   }
+  // A scope's files that are still in the change, the ones there is something to review in.
+  const scopeFiles = scope => (scopeDiff(scope)?.files || []).map(file => filesByPath.get(file.path)).filter(Boolean);
+  const scopeWords = scope => scope === 'last' ? 'in this update' : 'not committed';
   function renderProgress() {
     const {yours, left} = needYou();
-    const done = yours.length - left.length;
-    $('progress').innerHTML = left.length ? `<strong>${done} of ${yours.length}</strong> files reviewed` : `<strong>All ${yours.length}</strong> files reviewed`;
-    $('progress-left').innerHTML = left.length ? `${left.length} left` : icon('check');
+    // In Last update (or Not committed) the foot counts that scope's files, and says what the PR holds besides.
+    const scope = scopeNow();
+    const inScopeFiles = scope === 'branch' ? null : scopeFiles(scope);
+    const counted = inScopeFiles || yours;
+    const open = inScopeFiles ? inScopeFiles.filter(file => !fileViewed(file)) : left;
+    const done = counted.length - open.length;
+    const noun = inScopeFiles ? scopeWords(scope) : 'files';
+    $('progress').innerHTML = open.length ? `<strong>${done} of ${counted.length}</strong> ${noun} reviewed` : `<strong>All ${counted.length}</strong> ${noun} reviewed`;
+    $('progress-left').innerHTML = open.length ? `${open.length} left` : icon('check');
+    const rest = inScopeFiles ? left.filter(file => !inScopeFiles.includes(file)).length : 0;
+    $('progress-rest').hidden = !inScopeFiles;
+    $('progress-rest').textContent = !inScopeFiles ? '' : rest ? `${rest} more in the ${scopeTitle('branch')} ${rest === 1 ? 'needs' : 'need'} you` : `Nothing else in the ${scopeTitle('branch')} needs you`;
     document.body.dataset.progress = $('progress').textContent; // for a theme that draws a status line
-    $('progress-bar').max = Math.max(1, yours.length);
+    $('progress-bar').max = Math.max(1, counted.length);
     $('progress-bar').value = done;
     if ($('progress-list').matches?.(':popover-open')) $('progress-list').innerHTML = progressListHTML();
   }
@@ -1015,6 +1035,7 @@
     [...nav.querySelectorAll('.nav-file, .nav-match')].find(button => key(button) === stop)?.scrollIntoView({block:'nearest'});
   }
   const navFolds = {}; // what the reader folded or unfolded in the list, by step id or `group:<first step id>`
+  let stopAt = null; // the walkthrough stop being read, as the page scrolls (followReading)
   let navFoldView = null;
   function renderNavigation() {
     const keyboardHere = $('navigation').contains?.(document.activeElement); // absent only outside a browser
@@ -1029,7 +1050,8 @@
     if (review.history && !query) {
       const tab = (key, label, count) => `<button type="button" role="tab" class="nav-scope" data-scope="${key}" aria-selected="${scope === key}">${label}<small>${count}</small></button>`;
       const lastText = lastView && `Last update · revision ${review.history.revision} · ${plural(lastView.files.length, 'file')}`;
-      html += `<div class="nav-scopes" role="tablist" aria-label="Which changes to read">${tab('branch', review.history.origin_mode === 'pr' ? 'PR' : 'Branch', files.size)}${uncommittedView ? tab('uncommitted', 'Not committed', uncommittedView.files.length) : ''}${lastView ? `<button type="button" role="tab" class="nav-scope nav-scope-last" data-scope="last" aria-selected="${scope === 'last'}" aria-label="${escape(lastText)}" data-tip="${escape(lastText)}">${icon('history')}</button>` : ''}</div>${scope === 'last' ? `<p class="nav-scope-note">${escape(lastText)}</p>` : ''}`;
+      // The last update is an icon until it is chosen; chosen, its tab says its name, so the list never looks like the PR's.
+      html += `<div class="nav-scopes" role="tablist" aria-label="Which changes to read">${tab('branch', scopeTitle('branch'), files.size)}${uncommittedView ? tab('uncommitted', 'Not committed', uncommittedView.files.length) : ''}${lastView ? `<button type="button" role="tab" class="nav-scope nav-scope-last" data-scope="last" aria-selected="${scope === 'last'}" aria-label="${escape(lastText)}" data-tip="${escape(lastText)}">${icon('history')}${scope === 'last' ? `Last update<small>${lastView.files.length}</small>` : ''}</button>` : ''}</div>${scope === 'last' ? `<p class="nav-scope-note">Only what revision ${escape(review.history.revision)} changed</p>` : ''}`;
     }
     // A file of that scope's diff: it opens there, with its own diff, and is marked reviewed as in its step.
     const diffLink = file => {
@@ -1140,10 +1162,26 @@
         // Tests are a label that a theme may make a fold: how many, and the reader opens them when they want them.
         const testsOpen = (state.testsOpen || []).includes(layer.id) || ordered.tests.includes(state.navFile);
         const tests = testLinks ? `<li class="nav-tests-label" role="presentation"><button type="button" class="nav-tests-toggle" data-tests-toggle="${layer.id}" aria-expanded="${testsOpen}">Tests <span class="nav-tests-count">${ordered.tests.length}</span></button></li>${testLinks}` : '';
+        // The step read as a walkthrough lists what its page reads, in that order: each file, with its
+        // stops under it. The stop being read is marked as the page scrolls; pressing one goes to it.
+        // A component stays one row, as everywhere, with the stops of its Ruby and Template under it.
+        const stopRow = stop => {
+          const words = stop.text.split('\n')[0].replace(/`|\*\*/g, '');
+          return `<li class="nav-stop"><button type="button" data-stop-link="${stop.n}" aria-current="${stop.n === stopAt ? 'location' : 'false'}" aria-label="${escape(`Stop ${stop.n}: ${words}`)}" title="${escape(words)}"><span class="nav-stop-number" aria-hidden="true">${stop.n}</span><span class="nav-stop-text">${escape(words)}</span></button></li>`;
+        };
+        const read = !focusMode && state.view === layer.id ? stepStops(layer) : null;
+        const stops = read ? read.map(entry => {
+          const component = pairs.find(pair => pair.items.some(item => item.file === entry.file.id));
+          if (!component) return fileLink(entry.file.id, layer) + entry.stops.map(stopRow).join('');
+          if (entry.file.id !== component.items[0].file) return '';
+          const current = component.items.some(item => item.file === state.navFile);
+          const held = read.filter(other => component.items.some(item => item.file === other.file.id)).flatMap(other => other.stops);
+          return componentRow(component, current && activeComponentFile(layer, component), item => `data-file-link="${item.file}" data-file-layer="${layer.id}"`, `data-component-link="${escape(component.key)}" data-file-layer="${layer.id}"`) + held.map(stopRow).join('');
+        }).join('') : '';
         // Read file by file a step has no page of its own, so its title only folds its files. In the
         // walkthrough the step is a page, and its title opens it.
         const expanded = navFolds[layer.id] ?? (state.view === layer.id || holdsReading(layer));
-        html += `<li><button ${focusMode || diff ? `data-nav-fold="${layer.id}" ` : ''}data-view="${layer.id}" aria-current="${state.view === layer.id ? 'page' : 'false'}" aria-expanded="${expanded}" aria-controls="nav-files-${layer.id}"><span class="step-number">${completed.total && completed.viewed === completed.total ? icon('check') : layers.indexOf(layer) + 1}</span><span class="step-body"><strong>${stepTitle(titleWithoutNumber(group.layers.length === 1 ? group.title : layer.title), completed.total && completed.viewed === completed.total)}${layer === nextLayer && !expanded ? stepNext : ''}</strong><small>${progressText(completed)}${count ? ` · ${count} comments` : ''}</small></span></button>${expanded ? `<ul id="nav-files-${layer.id}" class="nav-files">${links}${tests}</ul>` : `<ul id="nav-files-${layer.id}" hidden></ul>`}</li>`;
+        html += `<li><button ${focusMode || diff ? `data-nav-fold="${layer.id}" ` : ''}data-view="${layer.id}" aria-current="${state.view === layer.id ? 'page' : 'false'}" aria-expanded="${expanded}" aria-controls="nav-files-${layer.id}"><span class="step-number">${completed.total && completed.viewed === completed.total ? icon('check') : layers.indexOf(layer) + 1}</span><span class="step-body"><strong>${stepTitle(titleWithoutNumber(group.layers.length === 1 ? group.title : layer.title), completed.total && completed.viewed === completed.total)}${layer === nextLayer && !expanded ? stepNext : ''}</strong><small>${progressText(completed)}${count ? ` · ${count} comments` : ''}</small></span></button>${expanded ? `<ul id="nav-files-${layer.id}" class="nav-files${stops ? ' nav-stops' : ''}">${stops || links + tests}</ul>` : `<ul id="nav-files-${layer.id}" hidden></ul>`}</li>`;
       });
       html += '</ul></section>';
     });
@@ -1726,15 +1764,15 @@
     return `<td class="gutter ${kind}${divider}${marked}" data-hunk="${hunk.id}" data-full-hunk="${fullAnchor(filesByPath.get(path))}" data-side="${side}" data-line="${number}">${commentTrigger(hunk, side, number, comment, path)}${lineButton(hunk, side, number, comment, path)}</td><td class="code ${kind}${marked}"><code><span class="sign" aria-hidden="true">${sign}</span>${colored[side].get(number) || ''}</code>${line.no_newline ? '<span class="newline-marker">No newline at end of file</span>' : ''}</td>`;
   }
 
-  // A walkthrough step numbers its notes as the stops of a guide, in reading order; elsewhere they are unnumbered.
+  // A walkthrough step numbers its notes as the stops of a guide, in reading order (stepStops); elsewhere they are unnumbered.
   let guideStops = null;
   function renderHunk(hunk, summary, path, mode = layout, comment = null) {
     const columns = mode === 'split' ? 4 : embedded ? 2 : 3;
     const colored = highlights(hunk, path);
     const inlineNote = pagedReading() && !comment && !hunk.contextOnly;
     // The note is the caption of the code under it: its stop number where the line numbers are, its words where the code starts.
-    const stop = summary && guideStops && !comment ? ++guideStops.count : null;
-    const heading = hunk.contextOnly || inlineNote ? '' : `<tr class="range-heading${summary ? '' : ' is-bare'}" id="${comment ? 'expanded-' : ''}${hunk.id}"><td colspan="${columns}">${summary ? `<div class="range-stop">${stop ? `<span class="stop-number" aria-label="Stop ${stop}">${stop}</span>` : '<span></span>'}<div class="range-note">${ReviewTools.markdown(summary)}${notePictures(noteSource.get(hunk.id) || hunk.id, path)}</div></div>` : ''}</td></tr>`;
+    const stop = summary && guideStops && !comment ? guideStops.get(stopKey(path, hunk.id)) : null;
+    const heading = hunk.contextOnly || inlineNote ? '' : `<tr class="range-heading${summary ? '' : ' is-bare'}" id="${comment ? 'expanded-' : ''}${hunk.id}"${stop ? ` data-stop="${stop}"` : ''}><td colspan="${columns}">${summary ? `<div class="range-stop">${stop ? `<span class="stop-number" aria-label="Stop ${stop}">${stop}</span>` : '<span></span>'}<div class="range-note">${ReviewTools.markdown(summary)}${notePictures(noteSource.get(hunk.id) || hunk.id, path)}</div></div>` : ''}</td></tr>`;
     const rows = shownRows(hunk, mode).map(row => {
       if (mode === 'split') return `<tr class="code-row">${splitCells(hunk, row.old, 'old', colored, comment, path)}${splitCells(hunk, row.new, 'new', colored, comment, path)}</tr>`;
       const side = row.kind === 'del' ? 'old' : 'new';
@@ -2258,7 +2296,8 @@
     const summary = [!repeated && item.summary, file.note].filter(Boolean).map(escape).join(' · ');
     // A rendered preview is its own disclosure; only the request control sits in the card.
     const request = previewToggle(file);
-    return `<details class="file-card ${fileViewed(file) ? 'is-viewed' : ''}" data-file="${file.id}" ${fileOpen(file) ? 'open' : ''}><summary><span class="file-icon" aria-hidden="true">&lt;/&gt;</span><span class="filename">${pathFit(file.path)}</span><span class="badge success">+${added}</span><span class="badge blocking">−${removed}</span><label class="file-viewed"><input type="checkbox" class="checkbox checkbox-sm checkbox-primary" data-file-viewed="${file.id}" aria-label="${escape(`Mark ${file.path} as reviewed`)}" ${fileViewed(file) ? 'checked' : ''}> Reviewed</label></summary>${summary || request || notVisualNote(file) ? `<div class="file-summary">${summary ? `<span>${summary}</span>` : ''}${request}${notVisualNote(file)}</div>` : ''}${hunks.length ? table : `<div class="file-summary"><pre>${escape(file.patch || 'No text diff available.')}</pre></div>`}</details>`;
+    const stops = guideStops ? hunks.map(hunk => guideStops.get(stopKey(file.path, hunk.id))).filter(Boolean) : [];
+    return `<details class="file-card ${fileViewed(file) ? 'is-viewed' : ''}" data-file="${file.id}" ${fileOpen(file) ? 'open' : ''}><summary><span class="file-icon" aria-hidden="true">&lt;/&gt;</span><span class="filename">${pathFit(file.path)}</span>${stops.length ? `<span class="file-stops">${stopsText(stops)}</span>` : ''}<span class="badge success">+${added}</span><span class="badge blocking">−${removed}</span><label class="file-viewed"><input type="checkbox" class="checkbox checkbox-sm checkbox-primary" data-file-viewed="${file.id}" aria-label="${escape(`Mark ${file.path} as reviewed`)}" ${fileViewed(file) ? 'checked' : ''}> Reviewed</label></summary>${summary || request || notVisualNote(file) ? `<div class="file-summary">${summary ? `<span>${summary}</span>` : ''}${request}${notVisualNote(file)}</div>` : ''}${hunks.length ? table : `<div class="file-summary"><pre>${escape(file.patch || 'No text diff available.')}</pre></div>`}</details>`;
   }
 
   // Where a comment can go. Ask agent stays in this review; GitHub leaves it, so it says so (↗) and
@@ -2595,6 +2634,30 @@
     const active = activeComponentFile(layer, component);
     return `<section class="component-card" data-component="${escape(component.key)}"><header class="component-header" tabindex="-1"><strong>${escape([component.namespace, component.name].filter(Boolean).join('::'))}</strong><small>${pathFit(component.directory, '', true)}</small><small class="component-progress">${progressText(progress(component.items))}</small><div class="component-tabs" role="tablist" aria-label="${escape(component.name)} files">${component.items.map(item => `<button role="tab" id="tab-${layer.id}-${item.file}" aria-controls="panel-${layer.id}-${item.file}" aria-selected="${item.file === active}" tabindex="${item.file === active ? 0 : -1}" data-component-tab="${item.file}" title="${escape(files.get(item.file).path)}">${escape(files.get(item.file).path.split('/').pop())}</button>`).join('')}</div></header>${component.items.map(item => `<div role="tabpanel" id="panel-${layer.id}-${item.file}" aria-labelledby="tab-${layer.id}-${item.file}" ${item.file === active ? '' : 'hidden'}>${renderFile(item)}</div>`).join('')}</section>`;
   }
+  // A walkthrough step's files as its page reads them, each with its stops: its notes, numbered down
+  // the page. The page and the list both number from here, so a stop has one number in both.
+  function stepStops(layer) {
+    const diff = stepDiff();
+    const shown = scopedLayer(layer);
+    const pairs = components(shown);
+    const order = ReviewTools.walkthroughSections(shown).flatMap(section => {
+      if (!section.item) return section.items;
+      const component = pairs.find(pair => pair.items.includes(section.item));
+      if (!component) return [section.item];
+      return section.item === shown.items.find(item => component.items.includes(item)) ? component.items : [];
+    });
+    let count = 0;
+    return order.map(item => {
+      const file = files.get(item.file);
+      const scoped = diff && scopedHunks(layer, item, file, diff);
+      const hunks = scoped ? scoped.hunks : file.hunks.filter(hunk => Object.hasOwn(item.summaries || {}, hunk.id));
+      const summaries = scoped ? scoped.summaries : item.summaries || {};
+      return {item, file, stops: hunks.filter(hunk => summaries[hunk.id]).map(hunk => ({n: ++count, hunk: hunk.id, text: summaries[hunk.id]}))};
+    });
+  }
+  const stopKey = (path, hunk) => `${path}\n${hunk}`;
+  // A folded file keeps its place in the count: 'Stops 6–7'.
+  const stopsText = numbers => numbers.length === 1 ? `Stop ${numbers[0]}` : `Stops ${numbers.every((n, at) => !at || n === numbers[at - 1] + 1) ? `${numbers[0]}–${numbers.at(-1)}` : numbers.join(', ')}`;
   function renderWalkthroughFiles(layer) {
     const pairs = components(layer);
     return ReviewTools.walkthroughSections(layer).map(section => {
@@ -3097,13 +3160,48 @@
 
   // On a phone the bar at the bottom has no pager, so a step ends with the way to the next one.
   // A step ends with how much of it is reviewed and the way on: back, and the next step by its name.
+  // After the last step of what is read, the way on: the files left in that scope, then those left in
+  // the PR. The bar and the step's end both lead there, so the last step is never a dead end.
+  function afterLastStep() {
+    const scope = scopeNow();
+    const reading = focusOrder.map(entry => files.get(entry.file));
+    const first = list => reading.find(file => list.includes(file)) || list[0];
+    const {left} = needYou();
+    if (!focusMode && scope !== 'branch') {
+      const update = scopeFiles(scope);
+      const open = update.filter(file => !fileViewed(file));
+      if (open.length) return {scope, file: first(open), label: 'Next file left →'};
+      const rest = left.filter(file => !update.includes(file));
+      return {scope: 'branch', file: rest.length ? first(rest) : null, count: rest.length, read: update.length, from: scope,
+        label: rest.length ? `${rest.length} left in the ${scopeTitle('branch')} →` : ''};
+    }
+    return left.length ? {scope: 'branch', file: first(left), label: 'Next file left →'} : null;
+  }
+  function goAfterLastStep() {
+    const after = afterLastStep();
+    if (!after?.file) return;
+    state.scope = after.scope;
+    const diff = stepDiff();
+    const owns = layer => layer.items.some(item => item.file === after.file.id);
+    navigateFile(layers.find(layer => owns(layer) && (!diff || layer.items.some(item => item.file === after.file.id && stepHolds(layer, item, diff)))) || layers.find(owns), after.file.id);
+  }
+  // Having read all of Last update (or Not committed), the last step says so, and what the PR still holds.
+  function scopeReadHTML(after) {
+    const whole = after.from === 'last' ? `revision ${escape(review.history.revision)} changed` : 'not committed';
+    const what = after.read === 1 ? `The one file ${whole} is` : `All ${after.read} files ${whole} are`;
+    const rest = after.count ? ` The ${scopeTitle('branch')} still has ${plural(after.count, 'file')} that ${after.count === 1 ? 'needs' : 'need'} you: ${after.from === 'last' ? "they didn't change in this update" : 'none of them has changes not committed'}.` : ` Nothing else in the ${scopeTitle('branch')} needs you.`;
+    return `<section class="step-after"><h2>${after.from === 'last' ? "You've read the last update" : "You've read what is not committed"}</h2><p>${what} reviewed.${rest}</p></section>`;
+  }
   const stepEnd = (layer, index) => {
     const next = layers.slice(index + 1).find(inScope);
+    const after = next ? null : afterLastStep();
     // The buttons say where they go in a word; the step's title is in their tip.
     const previous = layers.slice(0, index).reverse().find(inScope);
     const back = index === 0 ? (embedded ? '' : `<button class="btn btn-sm btn-ghost" data-step-by="-1">← Overview</button>`)
       : `<button class="btn btn-sm btn-ghost" data-step-by="-1"${previous ? ` data-tip="${escape(previous.title)}" aria-label="Previous step: ${escape(previous.title)}"` : ''}>← Previous step</button>`;
-    return `<footer class="step-end"><span class="step-progress">${progressText(progress(layer.items))} in this step</span>${back}${next ? `<button class="btn btn-sm btn-primary" data-step-by="1" data-tip="${escape(next.title)}" aria-label="Next step: ${escape(next.title)}">Next step →</button>` : ''}</footer>`;
+    const on = next ? `<button class="btn btn-sm btn-primary" data-step-by="1" data-tip="${escape(next.title)}" aria-label="Next step: ${escape(next.title)}">Next step →</button>`
+      : after?.file ? `<button class="btn btn-sm btn-primary" data-after-steps>${after.from ? `Read the ${after.count} in the ${scopeTitle('branch')} →` : escape(after.label)}</button>` : '';
+    return `<footer class="step-end">${after?.from ? scopeReadHTML(after) : ''}<span class="step-progress">${progressText(progress(layer.items))} in this step</span>${back}${on}</footer>`;
   };
   function renderStep(layer) {
     const index = layers.indexOf(layer);
@@ -3112,11 +3210,11 @@
     const checks = layer.checks?.length ? `<div class="step-checks"><h2>What to check</h2>${bulletList(layer.checks)}</div>` : '';
     const diff = stepDiff();
     const shown = scopedLayer(layer);
-    guideStops = {count: 0};
+    guideStops = new Map(stepStops(layer).flatMap(entry => entry.stops.map(stop => [stopKey(entry.file.path, stop.hunk), stop.n])));
     scopedStep = diff ? {layer, diff} : null;
     const body = renderWalkthroughFiles(shown);
     guideStops = null; scopedStep = null;
-    return `<div class="step-overview"><div class="page-intro"><div class="eyebrow">${escape(titleWithoutNumber(layer.group.title))} · Step ${index + 1} of ${layers.length}</div><h1>${escape(layer.title)}</h1><div class="lead">${ReviewTools.markdown(layer.summary || layer.group.summary)}${why}</div>${pictures({step: layer.title}, embedded)}${checks}</div></div>${flow(layer.flow)}${body}${stepEnd(shown, index)}`;
+    return `<div class="step-overview"><div class="page-intro"><div class="eyebrow">${review.history ? `${escape(scopeTitle(scopeNow()))} · ` : ''}${escape(titleWithoutNumber(layer.group.title))} · Step ${stepSequence().indexOf(layer) + 1} of ${stepSequence().length}</div><h1>${escape(layer.title)}</h1><div class="lead">${ReviewTools.markdown(layer.summary || layer.group.summary)}${why}</div>${pictures({step: layer.title}, embedded)}${checks}</div></div>${flow(layer.flow)}${body}${stepEnd(shown, index)}`;
   }
 
   // What this revision changed since the one before, one file at a time like file by file: the
@@ -3327,15 +3425,57 @@
   // In a walkthrough step the files scroll past together, so the sidebar follows: it marks the file
   // whose diff has reached the upper part of the reading area, and keeps that entry in sight.
   let followFrame = 0;
+  // The stop being read: marked in the list (kept in sight there) and named in the page's toolbar.
+  function markStop(stop) {
+    stopAt = stop;
+    document.querySelectorAll('#navigation [data-stop-link]').forEach(button => button.setAttribute('aria-current', Number(button.dataset.stopLink) === stop ? 'location' : 'false'));
+    document.querySelector(`#navigation [data-stop-link="${stop}"]`)?.scrollIntoView({block:'nearest'});
+    updatePageBar();
+  }
+  // The toolbar over a walkthrough step: once its title has scrolled away, the step and the file being
+  // read; and which stop of how many. Elsewhere it holds only the panels' icons.
+  function updatePageBar() {
+    const content = $('content');
+    const layer = !fileReadingActive() && layers.find(layer => layer.id === state.view);
+    const intro = layer && content.querySelector('.page-intro');
+    const away = intro && intro.getBoundingClientRect().bottom < content.getBoundingClientRect().top;
+    const file = away && state.navFile && files.get(state.navFile);
+    const where = file ? `${escape(layer.title)} · <code>${escape(file.path)}</code>` : '';
+    if ($('page-where').innerHTML !== where) $('page-where').innerHTML = where;
+    const count = layer ? content.querySelectorAll('tr[data-stop]').length : 0;
+    $('page-stop').textContent = count && stopAt ? `Stop ${stopAt} of ${count}` : '';
+    $('page-bar').classList.toggle('is-scrolled', reviewScrollTop() > 0);
+  }
+  // A stop pressed in the list: its file unfolds (or, in a component, its tab opens) and the page goes to its note.
+  function goToStop(stop) {
+    const find = () => $('content').querySelector(`tr[data-stop="${stop}"]`);
+    let row = find();
+    if (!row) return;
+    if (row.closest('[role="tabpanel"]')?.hidden) { navigateFile(layers.find(layer => layer.id === state.view), row.closest('.file-card').dataset.file); row = find(); }
+    const card = row.closest('.file-card');
+    if (card && !card.open) { card.open = true; state.fileOpen[files.get(card.dataset.file).path] = true; persist(); }
+    // Its note goes to the top, under the file's pinned name.
+    const pinned = card?.querySelector('summary');
+    const top = $('content').scrollTop + row.getBoundingClientRect().top - $('content').getBoundingClientRect().top - (pinned ? pinned.getBoundingClientRect().height : 0) - 8;
+    $('content').scrollTo({top: Math.max(0, top), behavior: 'instant'});
+    markStop(stop);
+  }
   function followReading() {
-    if (followFrame || fileReadingActive() || !layers.some(layer => layer.id === state.view)) return;
+    if (followFrame || fileReadingActive() || !layers.some(layer => layer.id === state.view)) { updatePageBar(); return; }
     followFrame = setTimeout(() => {
       followFrame = 0;
       const content = $('content');
       const box = content.getBoundingClientRect();
       const line = box.top + box.height * 0.3;
+      const shown = node => node.checkVisibility ? node.checkVisibility() : node.getClientRects().length;
+      // The stop is the last note to reach the reading line; at the page's end, the last one in sight.
+      const stops = [...content.querySelectorAll('tr[data-stop]')].filter(shown);
+      const atEnd = content.scrollHeight - content.scrollTop - content.clientHeight < 4;
+      const reachedStop = (atEnd ? stops.filter(row => row.getBoundingClientRect().top < box.bottom) : stops.filter(row => row.getBoundingClientRect().top <= line)).at(-1) || stops[0];
+      const stop = reachedStop ? Number(reachedStop.dataset.stop) : null;
+      if (stop !== stopAt) markStop(stop); else updatePageBar();
       // A file folded away inside a closed group has no box; it is not being read.
-      const reached = [...content.querySelectorAll('.file-card[data-file]')].filter(card => (card.checkVisibility ? card.checkVisibility() : card.getClientRects().length) && card.getBoundingClientRect().top <= line);
+      const reached = [...content.querySelectorAll('.file-card[data-file]')].filter(card => shown(card) && card.getBoundingClientRect().top <= line);
       const id = reached.length ? reached[reached.length - 1].dataset.file : null;
       if (id === (state.navFile || null)) return;
       state.navFile = id;
@@ -3347,6 +3487,8 @@
         item.querySelector('.nav-component-title')?.setAttribute('aria-current', current ? 'location' : 'false');
       });
       [...document.querySelectorAll('#navigation [data-file-link]')].find(here)?.scrollIntoView({block:'nearest'});
+      document.querySelector(`#navigation [data-stop-link="${stopAt}"]`)?.scrollIntoView({block:'nearest'});
+      updatePageBar();
     }, 80);
   }
   $('content').addEventListener('scroll', followReading, {passive:true});
@@ -3587,6 +3729,9 @@
     if (!focusMode && diffReading() && openInStep(readingFile()?.path, state.view)) return;
     // Embedded there is no Overview or All changes: the guide opens on a step, Files on a file.
     if (embedded && (state.view === 'overview' || state.view === 'files') && embedLand()) return;
+    // A step that Last update (or Not committed) leaves alone, reached by a link or a reload, is read in the PR, not empty.
+    const opened = !focusMode && layers.find(layer => layer.id === state.view);
+    if (opened && scopeNow() !== 'branch' && !inScope(opened)) state.scope = 'branch';
     stopQASequence();
     closeComments();
     document.body.classList.toggle('reading-focus', pagedReading());
@@ -3595,13 +3740,14 @@
     $('focus').setAttribute('aria-pressed', focusMode);
     document.body.dataset.reading = focusMode ? 'file' : 'walkthrough'; // for a theme that draws a status line
     if (fileReadingActive() && focusOrder[focusIndex]) { state.navFile = focusOrder[focusIndex].file; state.view = focusOrder[focusIndex].layer.id; }
+    stopAt = null;
     renderNavigation();
     persist();
     const layer = layers.find(layer => layer.id === state.view);
-    $('position').textContent = layer ? `Step ${layers.indexOf(layer) + 1} of ${layers.length}` : state.view === 'files' ? 'All changes' : diffReading() ? scopeName(state.view) : 'Overview';
+    $('position').textContent = layer ? stepPlace(layer) : state.view === 'files' ? 'All changes' : diffReading() ? scopeName(state.view) : 'Overview';
     document.body.dataset.position = $('position').textContent; // for a theme that draws a status line
     $('prev').disabled = !layer;
-    $('next').disabled = !!layer && layers.indexOf(layer) === layers.length - 1;
+    $('next').disabled = !!layer && stepSequence().at(-1) === layer;
     ['unified','split'].forEach(mode => { $(mode).setAttribute('aria-pressed', layoutChoice === mode); });
     $('reading-hint').textContent = focusMode ? 'One file at a time, in walkthrough order. J and K move between files.' : 'Each step shows its files together under its explanation. J and K move between steps.';
     if (fileReadingActive()) {
@@ -3625,6 +3771,7 @@
     fitDescription();
     paintSelection();
     requestAnimationFrame(updateChangeNavigation);
+    requestAnimationFrame(followReading);
     if (embedded) renderEmbed();
   }
 
@@ -3781,7 +3928,7 @@
   function step(delta) {
     if (fileReadingActive()) { focusFile(focusIndex + delta); return; }
     if (diffReading()) { if (diffView(state.view).files[sinceIndex + delta]) sinceFile(sinceIndex + delta); return; }
-    const shown = layers.filter(layer => inScope(layer) || layer.id === state.view);
+    const shown = stepSequence();
     const index = shown.findIndex(layer => layer.id === state.view);
     if (index === 0 && delta < 0) return select('overview');
     const target = shown[Math.max(0, Math.min(shown.length - 1, index + delta))];
@@ -3838,6 +3985,9 @@
     const layer = layers.find(layer => layer.id === state.view);
     const count = document.querySelector('.step-progress');
     if (count && layer) count.textContent = `${progressText(progress(layer.items))} in this step`;
+    // The last step's way on depends on what is left anywhere, so it is drawn again.
+    const end = document.querySelector('.step-end');
+    if (end && layer && !fileReadingActive()) end.outerHTML = stepEnd(scopedLayer(layer), layers.indexOf(layer));
     if (layer) document.querySelectorAll('[data-component]').forEach(card => {
       const component = components(layer).find(pair => pair.key === card.dataset.component);
       card.querySelector('.component-progress').textContent = progressText(progress(component.items));
@@ -4037,10 +4187,18 @@
       navigateFile(layer, activeComponentFile(layer, component));
       return;
     }
-    // Another scope: only the list changes. The page being read stays, and so does the open list.
+    const stopLink = event.target.closest('#navigation [data-stop-link]');
+    if (stopLink) { goToStop(Number(stopLink.dataset.stopLink)); return; }
+    // Another scope: file by file only the list changes, and the file being read stays. A walkthrough
+    // step is read in the scope, so its page follows: the same step, or the first the scope has.
     const scopeTab = event.target.closest('[data-scope]');
     if (scopeTab) {
       state.scope = scopeTab.dataset.scope;
+      if (!focusMode && layers.some(layer => layer.id === state.view)) {
+        const here = layers.find(layer => layer.id === state.view);
+        if (inScope(here)) render(); else select((layers.find(inScope) || here).id);
+        return;
+      }
       renderNavigation(); persist();
       return;
     }
@@ -4326,6 +4484,7 @@
     if (event.target.closest('[data-focus-prev]')) step(-1);
     const stepBy = event.target.closest('[data-step-by]');
     if (stepBy) step(Number(stepBy.dataset.stepBy));
+    if (event.target.closest('[data-after-steps]')) goAfterLastStep();
     if (event.target.closest('[data-copy-file]')) copyText(files.get(focusOrder[focusIndex].file).path);
     const menu = event.target.closest('[data-file-menu]');
     if (menu) openFileMenu(menu);
@@ -4735,7 +4894,13 @@
       return {meta, label: viewed ? (next >= 0 ? 'Next file' : embedded ? 'Your review' : 'Overview') : next >= 0 ? 'Reviewed, next' : 'Reviewed',
         run: () => { if (!viewed) markViewed(reading, true); if (next >= 0) focusFile(next); else if (embedded) setLedger(true); else select('overview'); }};
     }
-    if (layers.some(layer => layer.id === state.view)) return {meta: $('position').textContent, label: 'Next step', run: () => $('next').click()};
+    if (layers.some(layer => layer.id === state.view)) {
+      const meta = $('position').textContent;
+      if (!$('next').disabled) return {meta, label: 'Next step', run: () => $('next').click()};
+      // The last step leads on to what is left; with nothing left, the bar offers what ends the review.
+      const after = afterLastStep();
+      if (after?.file) return {meta, label: after.label, run: goAfterLastStep};
+    }
     if (diffReading()) {
       const list = diffView(state.view).files, view = state.view, file = readingFile();
       const viewed = !!file && fileViewed(file);

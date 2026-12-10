@@ -615,3 +615,40 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   assert.match(foot.progressListHTML(), /Reviewed · 1<\/summary><ul><li class="is-viewed">[^]*message\.rb/, 'A reviewed file is not folded under Reviewed');
   console.log('PASS the foot counts the files that need you, and lists those left by step with the reviewed ones folded');
 }
+
+// Reading the last update as a walkthrough, the page says so (the tab, the step's top line, the foot),
+// and its last step leads on to what the PR still holds instead of ending. The open step lists its
+// stops, numbered as the page numbers its notes.
+{
+  const hunk = (id, start, text) => ({id, old_start:start, old_count:1, new_start:start, new_count:1, rows:{unified:[{kind:'del', text:'old', old:start}, {kind:'add', text, new:start}], split:[]}});
+  const model = {id:'m0', path:'app/models/message.rb', state:'changed', hunks:[hunk('b1', 2, 'first_change'), hunk('b2', 30, 'second_change')], patch:'example'};
+  const job = {id:'j0', path:'app/jobs/deliver_job.rb', state:'changed', hunks:[hunk('j1', 5, 'job_change')], patch:'example'};
+  const steps = [
+    {title:'Assign messages', layers:[{title:'Assign messages', summary:'Assigns.', items:[{file:'m0', summaries:{b1:'Explains the first change.', b2:'Explains the second change.'}}]}]},
+    {title:'Deliver them', layers:[{title:'Deliver them', summary:'Delivers.', items:[{file:'j0', summaries:{j1:'Explains the job.'}}]}]}
+  ];
+  const since = {revision:1, files:[{id:'s0', path:model.path, state:'changed', hunks:[hunk('s0h1', 30, 'updated_change')]}]};
+  get('data').textContent = JSON.stringify({...data, snapshot:{...data.snapshot, files:[model, job]}, review:{...data.review, groups:steps, history:{series:'s', revision:2, origin_mode:'pr', since}}});
+  sandbox.location.hash = '';
+  const reading = sandbox.localStorage.getItem;
+  sandbox.localStorage.getItem = key => key === 'dynamic-review:reading-mode' ? 'walkthrough' : null;
+  const clicksBefore = listeners.click.length;
+  vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.lastUpdateTest = {select, markViewed, goAfterLastStep, files, layers};\n})();'), sandbox);
+  const ui = sandbox.lastUpdateTest;
+  ui.select(ui.layers[0].id);
+  assert.match(get('navigation').innerHTML, /data-stop-link="1"[^]*Explains the first change\.[^]*data-stop-link="2"[^]*Explains the second change\./, 'The open step lists its stops in the page\'s order');
+  assert(get('content').innerHTML.includes('data-stop="2"'), 'The page numbers its notes as the list does');
+  ui.markViewed(ui.files.get('m0'), true);
+  const nav = listeners.click.slice(clicksBefore).find(listener => String(listener).includes('[data-scope]'));
+  nav({target:{closest:selector => selector === '[data-scope]' ? {dataset:{scope:'last'}} : null}});
+  const page = get('content').innerHTML;
+  assert(page.includes('Last update · Assign messages · Step 1 of 1'), 'The step\'s top line names the last update');
+  assert(get('navigation').innerHTML.includes('Last update<small>1</small>'), 'The chosen tab names the last update');
+  assert.equal(get('progress').innerHTML, '<strong>All 1</strong> in this update reviewed', 'The foot counts the update\'s files');
+  assert.equal(get('progress-rest').textContent, '1 more in the PR needs you', 'The foot says what the PR still holds');
+  assert(page.includes("You've read the last update") && page.includes('data-after-steps>Read the 1 in the PR →'), 'The last step of the update leads on to the PR');
+  ui.goAfterLastStep();
+  assert(get('content').innerHTML.includes('PR · Deliver them · Step 2 of 2'), 'Leading on opens the file left in its step, in the PR');
+  sandbox.localStorage.getItem = reading;
+  console.log('PASS the last update is named where you read it, and its last step leads on to what the PR still holds');
+}

@@ -31,12 +31,11 @@
     <aside class="sidebar" aria-label="Change groups">
       <div class="sidebar-top"><input id="search" class="input input-bordered" type="search" placeholder="Find a file or code…" aria-label="Find a file or a line of code"><button type="button" id="sidebar-hide" class="sidebar-hide" aria-label="Hide the list" title="Hide the list"></button></div>
       <nav id="navigation" aria-label="Review navigation"></nav>
-      <div class="sidebar-footer"><button type="button" id="progress-need" class="progress-need" popovertarget="progress-list" aria-haspopup="dialog"><span id="progress" role="status"></span><span id="progress-left" class="progress-left"></span></button><div id="progress-list" class="progress-list" popover="auto" role="dialog" aria-label="Files that need you"></div><progress id="progress-bar" class="progress progress-primary" value="0" max="1" aria-label="Review progress"></progress></div>
+      <div class="sidebar-footer"><button type="button" id="progress-need" class="progress-need" popovertarget="progress-list" aria-haspopup="dialog"><span id="progress" role="status"></span><span id="progress-left" class="progress-left"></span></button><div id="progress-list" class="progress-list" popover="auto" role="dialog" aria-label="Files that need you"></div><progress id="progress-bar" class="progress progress-primary" value="0" max="1" aria-label="Review progress"></progress><span id="progress-rest" class="progress-rest" hidden></span></div>
     </aside>
     <div id="sidebar-scrim" class="sidebar-scrim" aria-hidden="true"></div>
-    <button type="button" id="sidebar-show" class="sidebar-show" aria-label="Show the list" title="Show the list"></button>
-    <button type="button" id="ledger-show" class="ledger-show" aria-label="Show your review" title="Show your review"></button>
     <div class="review-area">
+      <div id="page-bar" class="page-bar"><button type="button" id="sidebar-show" class="sidebar-show" aria-label="Show the list" title="Show the list"></button><span id="page-where" class="page-where"></span><span id="page-stop" class="page-stop"></span><button type="button" id="ledger-show" class="ledger-show" aria-label="Show your review" title="Show your review"></button></div>
       <div id="embed-bar" class="embed-bar" hidden></div>
       <div id="embed-sheet" class="embed-sheet" hidden></div>
       <div class="review-toolbar">

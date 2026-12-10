@@ -600,8 +600,7 @@ html[data-theme^="minimal-"] #content .overview-reading .overview-comments:not(.
    tooltip, so the title keeps the room. In Your review and on the Overview alike. --- */
 /* Your own comment, opened: its words line up under its title, like the agent's, with no label over them. */
 
-/* The panels' icons sit outside the panels, over the page's edge: the page keeps a gutter for each, so
-   text never runs under them as it scrolls. */
+/* Beside an open panel the page keeps a margin, so its text never runs up against the panel's edge. */
 @media(min-width:741px){
   html[data-theme^="minimal-"]:not([data-embed]) body:not(.sidebar-collapsed):not(.zen) main#content{padding-left:52px}
   html[data-theme^="minimal-"]:not([data-embed]) body.ledger-open:not(.zen) main#content{padding-right:52px}
@@ -744,24 +743,20 @@ html[data-theme^="minimal-"] #content .overview-reading .overview-comments:not(.
 /* The way to a comment's code follows its title's last word. */
 /* One line between two comments, open or closed: only the line under each. */
 
-/* Minimal's list is wider on a large display, and each panel's icon sits just outside the panel's
-   edge in every tier: at the page's corner when the panel is closed, beside its edge when it is open.
-   On a laptop it is narrower, so the Overview keeps room for Try the change beside its column. */
+/* Minimal's list is wider on a large display. The list closes from beside its finder and opens from
+   the start of the page's toolbar; Your review's icon ends the toolbar, open or closed, as its close
+   beside its edge. On a laptop the list is narrower, so the Overview keeps room for Try the change
+   beside its column. */
 html[data-theme^="minimal-"]{--list-w:300px}
 @media(min-width:1800px){html[data-theme^="minimal-"]{--list-w:384px}}
-html[data-theme^="minimal-"] :is(.sidebar-hide,.ledger-hide){display:none}
-/* Its icons' line is the file name's line when reading a file. */
+html[data-theme^="minimal-"] .ledger-hide{display:none}
+/* The toolbar's middle is the Overview's first line. */
 html[data-theme^="minimal-"]{--panel-icon-top:25px}
-/* They are the panels' only close, so they sit above the open drawer's scrim. */
-@media(min-width:741px){html[data-theme^="minimal-"] body:not(.zen) .sidebar-show{display:grid;position:fixed;top:var(--panel-icon-top);left:18px;z-index:45}}
-@media(min-width:741px){html[data-theme^="minimal-"] body.list-open:not(.zen) .sidebar-show{left:calc(min(var(--list-w),85vw) + 8px)}}
-@media(min-width:741px){html[data-theme^="minimal-"] body:not(.zen):not(.on-overview) .ledger-show{display:grid;position:fixed;top:var(--panel-icon-top);right:18px;z-index:45}}
-@media(min-width:741px){html[data-theme^="minimal-"] body.ledger-open:not(.zen) .ledger-show{right:calc(var(--ledger-size) + 8px)}}
-@media(min-width:741px){html[data-theme^="minimal-"] body:not(.zen) .try-show:not([hidden]){display:grid;position:fixed;top:var(--panel-icon-top);right:18px;z-index:45}}
-/* Where a panel opens as a drawer over the page (the list below 1200px, Your review below 1400px),
-   the icon beside its edge would sit on the page's text: the drawer closes from its own head instead. */
-@media(min-width:741px) and (max-width:1199px){html[data-theme^="minimal-"] body.list-open:not(.zen) .sidebar-show{display:none}html[data-theme^="minimal-"] body.list-open:not(.zen) .sidebar-hide{display:grid}}
-@media(min-width:741px) and (max-width:1399px){html[data-theme^="minimal-"] body.ledger-open:not(.zen) .ledger-show{display:none}html[data-theme^="minimal-"] body.ledger-open:not(.zen) .ledger-hide{display:grid}}
+html[data-theme^="minimal-"] body:not(.zen) .page-bar{padding:0 16px 0 18px;color:var(--minimal-faint)}
+@media(min-width:741px){html[data-theme^="minimal-"] body:not(.zen):not(.on-overview) .page-bar .ledger-show{display:grid}}
+@media(min-width:741px){html[data-theme^="minimal-"] body:not(.zen) .page-bar .try-show:not([hidden]){display:grid}}
+/* Where Your review opens as a drawer over the page (below 1400px) it closes from its own head. */
+@media(min-width:741px) and (max-width:1399px){html[data-theme^="minimal-"] body.ledger-open:not(.zen) .page-bar .ledger-show{display:none}html[data-theme^="minimal-"] body.ledger-open:not(.zen) .ledger-hide{display:grid}}
 
 /* While the agent changes the code for a comment: a thin ink trail round the bar's top card. */
 [data-theme^="minimal-"] #review-bar.is-working .bar-card{--trail-bg:var(--bar-card-bg);--trail-path:var(--bar-card-line) 0 64%,var(--ink) 97%,var(--bar-card-line);border-color:transparent;background:linear-gradient(var(--trail-bg),var(--trail-bg)) padding-box,conic-gradient(from var(--dcr-trail),var(--trail-path)) border-box;animation:dcr-trail var(--trail-time,2.4s) var(--trail-ease,linear) infinite}
