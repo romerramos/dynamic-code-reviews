@@ -97,6 +97,15 @@ module DCR
       id
     end
 
+    # How hard a lens that hands the judging to the harness's review skill runs it (Lenses::LEVELS).
+    def review_effort = Lenses::LEVELS.include?(saved['reviewEffort']) ? saved['reviewEffort'] : Lenses::LEVEL
+
+    def save_review_effort(level)
+      raise ArgumentError, "Unknown review level #{level.inspect[0, 40]}. Known: #{Lenses::LEVELS.join(', ')}" unless Lenses::LEVELS.include?(level)
+      store(read, effort: level)
+      level
+    end
+
     private
 
     MODEL = %r{\A[\w.:/@#+-]{1,120}\z}
@@ -111,13 +120,14 @@ module DCR
     end
 
     # The page writes display settings and adversaries separately; each write keeps the other.
-    def store(display, adversaries = self.adversaries, decided: adversaries_decided?, jevmypr: jevmypr_choices, voice: github_voice, emojis: github_emojis, lens: review_lens)
+    def store(display, adversaries = self.adversaries, decided: adversaries_decided?, jevmypr: jevmypr_choices, voice: github_voice, emojis: github_emojis, lens: review_lens, effort: saved['reviewEffort'])
       merged = adversaries.empty? ? display : display.merge('adversaries' => adversaries)
       merged = merged.merge('adversariesDecided' => true) if decided
       merged = merged.merge('jevmypr' => jevmypr) unless jevmypr.empty?
       merged = merged.merge('githubVoice' => voice) if voice
       merged = merged.merge('githubEmojis' => emojis) if emojis
       merged = merged.merge('reviewLens' => lens) if lens
+      merged = merged.merge('reviewEffort' => effort) if Lenses::LEVELS.include?(effort)
       FileUtils.mkdir_p(File.dirname(@path), mode: 0o700)
       temporary = "#{@path}.#{Process.pid}.tmp"
       File.write(temporary, JSON.generate(merged), perm: 0o600)

@@ -76,8 +76,8 @@ module DCR
       when ['GET', '/api/emojis'] then [200, {'emojis' => Emojis.list}]
       when ['GET', '/api/settings'] then [200, @settings.read]
       when ['POST', '/api/settings'] then [200, @settings.write(json(body))]
-      when ['GET', '/api/lens'] then [200, Lenses.choices(@settings.review_lens)]
-      when ['POST', '/api/lens'] then (@settings.save_review_lens(json(body)['id']); [200, Lenses.choices(@settings.review_lens)])
+      when ['GET', '/api/lens'] then [200, Lenses.choices(@settings.review_lens, @settings.review_effort)]
+      when ['POST', '/api/lens'] then [200, save_lens(json(body))]
       when ['POST', '/api/evidence']
         raise ArgumentError, 'Attaching recordings is not available here' unless @evidence
         [200, @evidence.call(json(body))]
@@ -532,6 +532,13 @@ module DCR
       result = ReviewSeries.sync(repo: manifest.fetch('repo'), name: manifest.fetch('name'), follow: follow, head: head, base: base)
       @state.code_updated(result['key'], ReviewSeries.sync_brief(result)) if result['status'] == 'updated' && result['unreviewed'].any?
       result
+    end
+
+    # The page's lens choice: a lens, a level for the delegated ones, or both.
+    def save_lens(input)
+      @settings.save_review_lens(input['id']) if input.key?('id')
+      @settings.save_review_effort(input['effort']) if input.key?('effort')
+      Lenses.choices(@settings.review_lens, @settings.review_effort)
     end
 
     def manifest

@@ -45,7 +45,7 @@ The reviewer gets the page within a minute or two, before you've read the code, 
 
 ## Review lens
 
-The lens `dcr lens` prints decides **what to look for**. This skill decides the rest: review alone in the order above, ignoring a lens's own steps for collecting, sub-agents, posting or editing; output as Conventional Comments, review JSON findings and "Rank the risk"; check each finding against its callers and tests; and keep the lens's philosophy out of the review's prose.
+The lens `dcr lens` prints decides **what to look for**. A lens that hands the judging to your harness's own review skill (the default in Claude Code) says so, and its `LENS.md` decides how that skill runs and how its findings become the review's. Otherwise this skill decides the rest: review alone in the order above, ignoring a lens's own steps for collecting, sub-agents, posting or editing; output as Conventional Comments, review JSON findings and "Rank the risk"; check each finding against its callers and tests; and keep the lens's philosophy out of the review's prose.
 
 ## Write the walkthrough
 

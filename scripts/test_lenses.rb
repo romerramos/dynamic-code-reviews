@@ -2,6 +2,7 @@
 # Run with ruby scripts/test_lenses.rb. Stdlib only; nothing is fetched.
 require 'tmpdir'
 ENV['DCR_CONFIG_DIR'] = Dir.mktmpdir('dcr-config') # never read or write the reviewer's own settings
+ENV.delete('CLAUDECODE') # the default follows the harness; these checks start outside Claude Code
 require 'json'
 require 'open3'
 require 'rbconfig'
@@ -28,6 +29,13 @@ lenses.each do |lens|
 end
 puts 'PASS every lens has its files, and every borrowed one its license and pinned commit'
 
+# The default follows the harness: Claude Code's own review skill there, this skill's lens elsewhere.
+assert(DCR::Lenses.default_id('claude') == 'claude-code-review' && DCR::Lenses.default_id(nil) == 'dynamic', 'Claude Code defaults to its own review skill, the rest to dynamic')
+assert(DCR::Lenses.harness({'CLAUDECODE' => '1'}) == 'claude' && DCR::Lenses.harness({}).nil?, 'Claude Code is known by what it sets in the environment')
+delegated = DCR::Lenses.instructions('claude-code-review', 'xhigh')
+assert(delegated.include?("Claude Code's /code-review skill at level xhigh") && delegated.include?('claude-code-review/LENS.md'), "A delegated lens names its skill and level:\n#{delegated}")
+puts 'PASS the default lens follows the harness, and a delegated one names its skill and level'
+
 # The choice: none means the default, a known one is kept beside the other settings, an unknown
 # one is refused, and a choice whose lens was removed falls back to the default.
 settings = DCR::Settings.new
@@ -46,6 +54,17 @@ rescue ArgumentError => error
 end
 File.write(settings.path, JSON.generate(JSON.parse(File.read(settings.path)).merge('reviewLens' => 'removed-lens')))
 assert(settings.review_lens.nil? && DCR::Lenses.active(settings.review_lens)['id'] == 'dynamic', 'A removed lens falls back to the default')
+settings.save_review_lens('pstack')
+assert(settings.review_effort == 'high', 'The level is high until chosen')
+settings.save_review_effort('max')
+settings.save_review_lens('dynamic')
+assert(settings.review_effort == 'max' && settings.review_lens == 'dynamic', 'The level and the lens keep each other')
+begin
+  settings.save_review_effort('ultra')
+  raise 'ultra is the reviewer\'s own launch, never a saved level'
+rescue ArgumentError => error
+  assert(error.message.start_with?('Unknown review level'), error.message)
+end
 puts 'PASS the chosen lens is kept with the other settings, validated, and falls back to the default'
 
 # The page lists and saves the choice through the served review's API.
@@ -56,6 +75,8 @@ Dir.mktmpdir do |series|
   assert(listed['lenses'].none? { |lens| lens.key?('read') }, 'The page is not told file paths')
   code, saved = api.call('POST', '/api/lens', -> { JSON.generate('id' => 'pstack') })
   assert(code == 200 && saved['active'] == 'pstack' && DCR::Settings.new.review_lens == 'pstack', "Choosing a lens saves it: #{saved}")
+  code, leveled = api.call('POST', '/api/lens', -> { JSON.generate('effort' => 'medium') })
+  assert(code == 200 && leveled['effort'] == 'medium' && leveled['active'] == 'pstack' && leveled['lenses'].find { |lens| lens['id'] == 'claude-code-review' }['delegate'], "Choosing a level keeps the lens: #{leveled}")
   code, refused = api.call('POST', '/api/lens', -> { JSON.generate('id' => '../etc') })
   assert(code == 400 && refused['error'].start_with?('Unknown review lens') && DCR::Settings.new.review_lens == 'pstack', 'An unknown lens is refused and the choice stays')
 end

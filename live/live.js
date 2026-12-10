@@ -2309,9 +2309,10 @@
   const lensSection = document.createElement('section');
   lensSection.id = 'dcr-lens';
   lensSection.hidden = true;
-  lensSection.innerHTML = '<h2>Review lens</h2><label class="view-select"><span>Review with</span><select id="dcr-lens-select" class="select select-sm select-bordered" aria-label="Review lens"></select></label><p class="muted dcr-lens-summary"></p>';
+  lensSection.innerHTML = '<h2>Review lens</h2><label class="view-select"><span>Review with</span><select id="dcr-lens-select" class="select select-sm select-bordered" aria-label="Review lens"></select></label><label class="view-select dcr-lens-level" hidden><span>Level</span><select id="dcr-lens-level" class="select select-sm select-bordered" aria-label="Review level"></select></label><p class="muted dcr-lens-summary"></p>';
   document.querySelector('#settings-dialog .view-keys')?.before(lensSection);
-  const lensSelect = lensSection.querySelector('select');
+  const lensSelect = lensSection.querySelector('#dcr-lens-select');
+  const levelSelect = lensSection.querySelector('#dcr-lens-level');
   let lenses = null; // {active, default, lenses: [{id, name, summary, by}]}
   const showLens = data => {
     lenses = data;
@@ -2323,10 +2324,28 @@
     }));
     lensSelect.value = data.active;
     const lens = data.lenses.find(each => each.id === data.active);
+    // A lens that hands the judging to the harness's review skill runs it at a level; max starts many reviewers.
+    levelSelect.closest('label').hidden = !lens.delegate;
+    levelSelect.replaceChildren(...(data.levels || []).map(level => {
+      const option = document.createElement('option');
+      option.value = level;
+      option.textContent = level === 'max' ? 'max (many reviewers, costly)' : level;
+      return option;
+    }));
+    levelSelect.value = data.effort;
     lensSection.querySelector('.dcr-lens-summary').textContent = `${lens.summary}${lens.by ? ` From ${lens.by}.` : ''} Your agent reads it when it starts a review.`;
     lensSection.hidden = false;
   };
   api('/api/lens').then(showLens).catch(() => {}); // an older server has none: the section stays hidden
+  levelSelect.addEventListener('change', async () => {
+    try {
+      showLens(await api('/api/lens', {effort: levelSelect.value}));
+      flash(`Reviews you start from now on run at ${levelSelect.value}.`);
+    } catch (error) {
+      if (lenses) levelSelect.value = lenses.effort;
+      flash(error.message);
+    }
+  });
   lensSelect.addEventListener('change', async () => {
     try {
       showLens(await api('/api/lens', {id: lensSelect.value}));

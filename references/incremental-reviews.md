@@ -60,7 +60,8 @@ on a changed range is marked needs-rechecking. A screenshot is kept while none o
 shows changed and dropped otherwise; the command lists the dropped ones. Coverage, validation, QA, previews and the risk
 ranking are cleared, as in a draft. Recorded context is left as it was, so the next `prepare`
 still sees a dependency that changed. That `prepare` lists every unreviewed range under
-`ranges_to_inspect`. After every update the agent runs it and publishes an increment that
+`ranges_to_inspect`. After every update the agent runs it, reads `dcr lens` again (a lens that hands the
+judging to your harness's review skill runs it on the increment alone), and publishes an increment that
 explains those ranges and rethinks the walkthrough for the new code: each new file goes into the
 step it belongs to, a new step or a new group, a file whose role changed moves, and `group_order`
 reorders groups when the reading order changed. Plan the groups for the change as it is now, not

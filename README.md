@@ -165,8 +165,10 @@ close the review when you no longer need it.
 
 **Choose how it reviews.** What the agent looks for comes from a *review lens*, chosen in a served
 review's Settings under **Review lens** (or `dcr lens use <id>`); the agent reads it when it starts a review.
-**Dynamic Code Reviews** is the default: this skill's own calibration with the best of the others. The
-others are other authors' review skills, used as they wrote them: **Addy Osmani** (five axes, with the
+The default follows the agent. In Claude Code it is **Claude Code Review**: Claude Code's own `/code-review`
+finds and verifies the bugs, at the level chosen beside it (`high` unless you pick another; `dcr lens level <level>`),
+and each later revision is checked only for what it changed. Elsewhere it is **Dynamic Code Reviews**: this
+skill's own calibration with the best of the others. The others are other authors' review skills, used as they wrote them: **Addy Osmani** (five axes, with the
 structural fix), **Matt Pocock** (the repository's standards and the issue, kept apart), **Superpowers**
 (a senior reviewer against the plan) and **pstack** by poteto (what the change breaks beyond the diff,
 against pstack's principles). Whichever you pick, comments, the walkthrough and the page stay the same.
@@ -291,7 +293,7 @@ commands. Everything runs as `<skill>/bin/dcr <command>`, with Ruby 3.1+ (under 
 | `record` / `evidence attach` | Record and attach visual QA evidence. |
 | `stop [--all]` | Stop a served review and its wait, and remove its tailnet share. |
 | `export` | One offline HTML file with the comments, replies and recordings. |
-| `lens` | The review lens to read before judging the code, and its files; `list`, `use <id>`, and `update [<id>]` for maintainers. |
+| `lens` | The review lens to read before judging the code, and its files; `list`, `use <id>`, `level <level>` for a delegated lens, and `update [<id>]` for maintainers. |
 | `report [--publish]` | What is left before the review can go to its pull request, and the short report it posts, read from the saved review with no page open. `--publish` posts it (one comment, updated in place later) and marks the reviewed commit, only when nothing is left. The page's Publish does the same. |
 
 References: [review JSON](references/report-schema.md), [incremental reviews](references/incremental-reviews.md),
@@ -344,8 +346,10 @@ References: [review JSON](references/report-schema.md), [incremental reviews](re
   its labels become Conventional Comments. A lens taken from another author keeps that author's files
   unchanged in `upstream/`, with their `LICENSE`, pinned to the commit in the manifest. `dcr lens update`
   fetches them again at their repository's head and pins it; reread each changed lens's `LENS.md` against
-  what moved. To add one, add its folder and entry, then run the update. The choice is kept in
-  `~/.config/dcr/settings.json` as `reviewLens`.
+  what moved. To add one, add its folder and entry, then run the update. A lens with `delegate` hands the
+  judging to the agent's own review skill instead, and its `LENS.md` says how that skill's findings become
+  the review's. `default` names a lens per harness (`claude`, from `CLAUDECODE` in the environment) and `*`
+  for the rest. The choice is kept in `~/.config/dcr/settings.json` as `reviewLens`, the level as `reviewEffort`.
 - **JevMyPR's verdict** (`lib/dcr/jevmypr.rb`) is the strip above a served review: whether the
   change needs a human review, an LLM review or none, with the confidence and a link to the verdict
   page, and how many files need the reviewer, which opens a list of them. A file's own header says

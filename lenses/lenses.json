@@ -1,6 +1,18 @@
 {
-  "default": "dynamic",
+  "default": {
+    "claude": "claude-code-review",
+    "*": "dynamic"
+  },
   "lenses": [
+    {
+      "id": "claude-code-review",
+      "name": "Claude Code Review",
+      "summary": "Claude Code's own /code-review finds and verifies the bugs; this skill writes the walkthrough around them. The default in Claude Code.",
+      "read": [
+        "claude-code-review/LENS.md"
+      ],
+      "delegate": "Claude Code's /code-review skill"
+    },
     {
       "id": "dynamic",
       "name": "Dynamic Code Reviews",
