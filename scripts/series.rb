@@ -227,7 +227,18 @@ module ReviewSeries
     previous = latest(path, history)
     raise ArgumentError, 'The latest revision is still in progress; finish it with `dcr series finish` first' if previous.dig('review', 'status') == 'in_progress'
     previous['review']['comments'] = with_posted(path, history, previous['review'])
-    current = current_snapshot(repo, history, previous, head: head, base: base, working_tree: working_tree)
+    # A pull request's review that follows the checkout goes on from the checkout. A verified head
+    # would take it back to the pull request as pushed: refused while the checkout has more, so
+    # uncommitted work (a fix the reviewer asked for) never drops out of the review unseen.
+    follows = history['follows'] == 'checkout'
+    current = if follows && !head
+                current_snapshot(repo, history, previous, working_tree: true, checkout: true)
+              else
+                current_snapshot(repo, history, previous, head: head, base: base, working_tree: working_tree)
+              end
+    if follows && head && code_key(current_snapshot(repo, history, previous, working_tree: true, checkout: true)) != code_key(current)
+      raise ArgumentError, 'This review follows your checkout, which has changes the pull request as pushed does not. Prepare without --base and --head to review them; to take the review back to the pull request, run `dcr sync --pull-request` first.'
+    end
     old_context = previous['review'].fetch('context', {})
     current_context = contexts(current, old_context.keys)
     changed_context = old_context.keys.select { |key| old_context[key] != current_context[key] }
@@ -499,7 +510,16 @@ module ReviewSeries
       increment = {'summary' => update['since_previous'], 'files' => changes,
                    'reused_ranges' => plan['changes']['mapping'].length, 'inspected_ranges' => plan['changes']['required_hunks'].length,
                    'changed_context' => plan['changed_context'], 'groups' => group_states, 'finding_states' => states}
-      next append(path, history, snapshot, review, increment.merge('since' => since(previous['snapshot'], snapshot, plan['revision']))) unless same
+      unless same
+        # The reader's side first, as `sync` does: progress on unchanged files, comments, conversations
+        # and what became of each go to the new revision, so a fix and its checks are not left behind.
+        kept = changes.select { |file| file['state'] == 'unchanged' }.map { |file| file['path'] }
+        anchors = DCR::Anchors.new(previous['snapshot'], snapshot, plan['changes']['mapping'], plan['revision'])
+        before = history['revisions'].last
+        DCR::State.new(path).carry_changed(DCR::State.review_key(before['fingerprint'], history['name'], before['number']),
+                                           DCR::State.review_key(snapshot['fingerprint'], history['name'], before['number'] + 1), kept) { |comment| anchors.carry(comment, full: true) }
+        next append(path, history, snapshot, review, increment.merge('since' => since(previous['snapshot'], snapshot, plan['revision'])))
+      end
       # Its files are still what the revision changed, not this comparison of the code with itself.
       amend(path, history, snapshot, review, update['since_previous'], increment.except('files'), was: previous['review']['history'])
     end

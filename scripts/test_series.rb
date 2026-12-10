@@ -335,6 +335,19 @@ module SeriesChecks
           assert(target.values_at(:commit, :unpushed) == [second, ['extra.rb']] && target[:hunks].keys == ['sample.rb'], 'Comments could reach GitHub on code that is not pushed')
           File.write(File.join(root, 'extra.rb'), "EXTRA = 2\n")
           assert(ReviewSeries.sync(repo: root, name: 'pr-follow')['revision'] == 3, 'A later update asked again')
+          # While it follows a checkout that has more than the pull request, an increment reviews the
+          # checkout: a verified head would quietly drop that work, so it is refused.
+          rejects('A verified head dropped the checkout\'s work from the review') { ReviewSeries.prepare(repo: root, name: 'pr-follow', out: out, base: first, head: second) }
+          following = DynamicReviews.extract(File.join(series, 'current.html'))
+          third_key = DCR::State.review_key(following['snapshot']['fingerprint'], 'pr-follow', 3)
+          DCR::State.new(series).update { |saved| (saved['threads'][third_key] ||= {})['value-note'] = {'delivery' => 'delivered', 'live' => true, 'messages' => [], 'fix' => {'state' => 'done', 'at' => '2026-12-10T18:00:00Z'}} }
+          File.write(File.join(root, 'extra.rb'), "EXTRA = 3\n")
+          ReviewSeries.prepare(repo: root, name: 'pr-follow', out: out)
+          ReviewSeries.publish(prepared: out, update: increment(out))
+          moved_on = DynamicReviews.extract(File.join(series, 'current.html'))
+          assert(moved_on['snapshot']['working_tree'] && moved_on['review']['history']['revision'] == 4 && ReviewSeries.manifest(series)['follows'] == 'checkout', 'An increment of a followed checkout did not show the checkout')
+          fourth_key = DCR::State.review_key(moved_on['snapshot']['fingerprint'], 'pr-follow', 4)
+          assert(DCR::State.new(series).read.dig('threads', fourth_key, 'value-note', 'fix', 'state') == 'done', 'A published increment left the conversations on the revision before it')
           # A review of the verified head again ends it, although local revisions came in between.
           File.unlink(File.join(root, 'extra.rb'))
           ReviewSeries.prepare(repo: root, name: 'pr-follow', out: out, base: first, head: second)

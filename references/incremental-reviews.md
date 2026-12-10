@@ -48,6 +48,8 @@ For a PR-origin series, resolve live provider metadata again and pass both
 excluded unless the user explicitly requests PR plus current local edits: add `--working-tree` with the verified base/head. The checkout HEAD must match that PR head; capture the current working files, label the mixed scope, and do not carry previous QA forward as current evidence. If the effective merge base changed, start a new baseline series;
 never present an old-base cumulative review as a current full PR review.
 
+A PR-origin series that follows the checkout (the reviewer chose Update from my checkout, or a Fix this made the change there) goes on from the checkout: `prepare` without `--base` and `--head`. Passing them is refused while the checkout has changes the pushed head doesn't, since that would take the fix out of the review; to go back to the pull request, `dcr sync --pull-request` first.
+
 ## Update without a review
 
 `<skill>/bin/dcr sync --repo <root> --name <feature>` saves the next revision from the code as
