@@ -1057,7 +1057,9 @@
       if (!named.length && !coded.length) html += '<p class="nav-empty muted">No file or line of code matches.</p>';
     }
     // Where to read next: the first step with files left. A theme may point at it.
-    const nextLayer = layers.find(layer => { const done = progress(layer.items); return done.total && done.viewed < done.total; });
+    // How far a step is read: in a scope, only its files in that scope's diff count.
+    const stepProgress = layer => diff ? ReviewTools.fileProgress(diffFiles(layer).map(file => file.path), state.viewedFiles) : progress(layer.items);
+    const nextLayer = layers.find(layer => { const done = stepProgress(layer); return done.total && done.viewed < done.total; });
     // The first step to read, or the next: right whether you started or not. It marks one row, the
     // folded one that hides that step's files; once they show, their own checkboxes say what is left.
     const stepNext = '<span class="step-next">up next</span>';
@@ -1082,12 +1084,12 @@
       const groupKey = `group:${matching[0].id}`;
       const titled = group.layers.length > 1;
       const groupOpen = !titled || (navFolds[groupKey] ?? (groupsStart !== 'current' || matching.some(layer => layer.id === state.view || holdsReading(layer))));
-      html += `<section class="nav-section">${titled ? `<h3 class="nav-group-title"><button type="button" class="nav-group-toggle" data-nav-fold="${groupKey}" aria-expanded="${groupOpen}" aria-controls="nav-steps-${matching[0].id}">${stepTitle(titleWithoutNumber(group.title), matching.every(layer => { const done = progress(layer.items); return done.total && done.viewed === done.total; }))}${startsHere && !groupOpen ? stepNext : ''}</button></h3>` : ''}`;
+      html += `<section class="nav-section">${titled ? `<h3 class="nav-group-title"><button type="button" class="nav-group-toggle" data-nav-fold="${groupKey}" aria-expanded="${groupOpen}" aria-controls="nav-steps-${matching[0].id}">${stepTitle(titleWithoutNumber(group.title), matching.every(layer => { const done = stepProgress(layer); return done.total && done.viewed === done.total; }))}${startsHere && !groupOpen ? stepNext : ''}</button></h3>` : ''}`;
       if (!groupOpen) { html += `<ul id="nav-steps-${matching[0].id}" hidden></ul></section>`; return; }
       html += `<ul id="nav-steps-${matching[0].id}" class="menu">`;
       matching.forEach(layer => {
         const count = layerComments(layer).length;
-        const completed = progress(layer.items);
+        const completed = stepProgress(layer);
         const pairs = components(layer);
         const ordered = ReviewTools.layerFiles(layer, files);
         const links = diff ? diffLinks(layer) : ordered.code.map(id => {

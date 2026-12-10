@@ -440,6 +440,8 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   Promise.resolve(listeners.click.slice(clicksBefore).find(listener => String(listener).includes('data-since-file'))({target:{closest:selector => selector === '[data-since-file]' ? mark : selector === '.file-status' ? {} : null}})).then(() => {
     reader.step(-1); // back on its file, its step is open with it
     assert.match(get('navigation').innerHTML, /class="nav-file is-viewed" data-diff="since" data-since-file="0"/, 'The sidebar mark beside a Since revision file marks it reviewed');
+    // A step is read when its files in the last update are: its other files in the branch do not keep it, or "up next", open.
+    assert(get('navigation').innerHTML.includes('1 of 1 files reviewed') && !get('navigation').innerHTML.includes('1 of 3 files reviewed'), 'A step in the last update counts files outside it');
     console.log('PASS since revision reads one whole file at a time, with its files in the sidebar to mark reviewed');
   });
 }
