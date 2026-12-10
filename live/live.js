@@ -2343,22 +2343,6 @@
   jevSwitch.innerHTML = '<label class="view-switch"><input id="dcr-jev-toggle" class="toggle toggle-sm toggle-primary" type="checkbox"><span>JevMyPR verdict <small>sends this diff out</small></span></label>';
   document.querySelector('#settings-dialog .view-keys')?.before(jevSwitch);
   let jev = null; // {enabled, host, verdict}, once the server has said
-  // The files that need the reviewer, listed under the strip's count; choosing one opens it.
-  const jevList = document.createElement('div');
-  jevList.id = 'dcr-jev-list';
-  jevList.className = 'dcr-jev-list';
-  jevList.setAttribute('popover', 'auto');
-  jevList.setAttribute('aria-label', 'Files that need a human review');
-  document.body.append(jevList);
-  jevList.addEventListener('toggle', event => {
-    if (event.newState !== 'open') return;
-    jevList.innerHTML = `<h2>Need a human review</h2><ul>${window.ReviewVerdict?.yoursHTML() || ''}</ul>`;
-    const at = jevStrip.querySelector('.dcr-jev-yours')?.getBoundingClientRect();
-    if (!at) return;
-    jevList.style.left = `${Math.max(8, Math.min(at.left, innerWidth - jevList.offsetWidth - 8))}px`;
-    jevList.style.top = `${at.bottom + 6}px`;
-  });
-  jevList.addEventListener('click', event => { if (event.target.closest('[data-file-link]')) jevList.hidePopover(); });
   const renderVerdict = () => {
     if (!jev) return;
     window.ReviewVerdict?.set(jev.enabled === true ? jev.verdict : null);

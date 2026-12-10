@@ -619,14 +619,6 @@ button.dcr-check{cursor:pointer}button.dcr-check:hover .dcr-check-said{text-deco
 .view-switch small{color:var(--muted);font-size:11px;margin-left:4px}
 .dcr-jev-yours{padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;cursor:pointer}
 .dcr-jev-yours:hover{color:var(--accent)}
-.dcr-jev-list{position:fixed;inset:auto;margin:0;width:max-content;max-width:min(520px,calc(100vw - 16px));max-height:60vh;overflow:auto;padding:10px;border:1px solid var(--line);border-radius:calc(12px * var(--round));background:var(--surface);color:var(--ink);box-shadow:0 16px 40px color-mix(in srgb,var(--shade) 20%,transparent)}
-.dcr-jev-list h2{margin:0 6px 8px;font-size:11px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
-.dcr-jev-list ul{display:grid;gap:2px;margin:0;padding:0;list-style:none}
-.dcr-jev-list li button{display:flex;align-items:center;gap:10px;width:100%;padding:6px;border:0;border-radius:calc(7px * var(--round));background:transparent;color:inherit;font:12.5px/1.5 var(--mono);text-align:left;cursor:pointer}
-.dcr-jev-list li button:hover{background:var(--bg-neutral-3)}
-.dcr-jev-list .need{margin-left:auto}
-/* A file already reviewed stays in the list, struck through, so the next one is the first plain row. */
-.dcr-jev-list li.is-viewed button>span:first-child{text-decoration:line-through;color:var(--muted)}
 
 /* On a phone the pager is a bar at the bottom: what floats there floats above it. */
 @media(max-width:650px){

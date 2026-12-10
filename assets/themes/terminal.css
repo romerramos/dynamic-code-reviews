@@ -325,8 +325,8 @@
 [data-theme^="terminal-"] .dcr-jev-verdict.is-none{background:var(--terminal-green)}
 [data-theme^="terminal-"] .dcr-jev p{padding:6px 0}
 [data-theme^="terminal-"] .dcr-jev:has([data-dcr-jev="on"]){padding-top:4px;padding-bottom:4px}
-[data-theme^="terminal-"] .dcr-jev-list{border-color:var(--terminal-hot);box-shadow:none}
-[data-theme^="terminal-"] .dcr-jev-list li button:hover{background:var(--terminal-hover)}
+[data-theme^="terminal-"] .progress-list{border-color:var(--terminal-hot);box-shadow:none}
+[data-theme^="terminal-"] .progress-list li button:hover{background:var(--terminal-hover)}
 /* the recorder card (a review served without --app) has its own stylesheet: its buttons follow the theme too */
 [data-theme^="terminal-"] section#qa-panel button{border-radius:0;font-weight:700}
 [data-theme^="terminal-"] section#qa-panel button:not(.secondary){background:var(--terminal-fill);color:var(--terminal-on-fill)}

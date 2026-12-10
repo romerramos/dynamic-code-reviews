@@ -394,7 +394,7 @@ assert.equal(tools.jevBannerHTML({enabled: false, verdict: {status: 'ready', ver
 assert.match(tools.jevBannerHTML({enabled: true, verdict: null}), /role="status">Asking for a verdict/);
 assert.match(tools.jevBannerHTML({enabled: true, verdict: {status: 'asking'}}), /Asking for a verdict/);
 const jevReady = tools.jevBannerHTML({enabled: true, verdict: {status: 'ready', verdict: 'human', confidence: 0.8, url: 'https://jevmypr.romerramos.me/verdicts/t', files: {'a.rb': 'human', 'b.rb': 'llm', 'c.rb': 'none', 'd.rb': 'none', 'e.png': null}}});
-assert.match(jevReady, /is-human">Human review<.*80% confidence.*popovertarget="dcr-jev-list"[^>]*>1 file needs you<\/button>.*1 an LLM can review.*2 need no review.*1 not read.*href="https:\/\/jevmypr\.romerramos\.me\/verdicts\/t" target="_blank" rel="noopener noreferrer">Verdict page/s, 'the verdict, its confidence, the files and the link');
+assert.match(jevReady, /is-human">Human review<.*80% confidence.*popovertarget="progress-list"[^>]*>1 file needs you<\/button>.*1 an LLM can review.*2 need no review.*1 not read.*href="https:\/\/jevmypr\.romerramos\.me\/verdicts\/t" target="_blank" rel="noopener noreferrer">Verdict page/s, 'the verdict, its confidence, the files and the link');
 const jevBare = tools.jevBannerHTML({enabled: true, verdict: {status: 'ready', verdict: 'none', confidence: null, url: 'javascript:alert(1)', files: {}}});
 assert.match(jevBare, /is-none">No review</);
 assert.doesNotMatch(jevBare, /href|confidence|need you|data-dcr-jev/, 'no link, confidence or counts when JevMyPR sent none, and never a link that is not http');

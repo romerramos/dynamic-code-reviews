@@ -113,6 +113,46 @@
   state.viewedFiles = ReviewTools.viewedFiles(snapshot, layers, saved);
   delete state.viewed;
   const fileViewed = file => state.viewedFiles.includes(file.path);
+  let verdict = null; // JevMyPR's, on the served page once the reviewer turned it on (ReviewVerdict.set)
+  // The files that need you: those JevMyPR wants a person on, or every file without its verdict.
+  // The list's foot counts them, and only them, so reading one is what moves it.
+  function needYou() {
+    const yours = [...files.values()].filter(file => !verdict?.files || verdict.files[file.path] === 'human');
+    return {yours, left: yours.filter(file => !fileViewed(file))};
+  }
+  function renderProgress() {
+    const {yours, left} = needYou();
+    const done = yours.length - left.length;
+    $('progress').innerHTML = left.length ? `<strong>${done} of ${yours.length}</strong> files reviewed` : `<strong>All ${yours.length}</strong> files reviewed`;
+    $('progress-left').innerHTML = left.length ? `${left.length} left` : icon('check');
+    document.body.dataset.progress = $('progress').textContent; // for a theme that draws a status line
+    $('progress-bar').max = Math.max(1, yours.length);
+    $('progress-bar').value = done;
+    if ($('progress-list').matches?.(':popover-open')) $('progress-list').innerHTML = progressListHTML();
+  }
+  // Pressed, the foot lists what is left by step, in reading order, each opening where its step reads
+  // it; what was reviewed folds under it. With a verdict it says why the count is not every file.
+  function progressListHTML() {
+    const {yours, left} = needYou();
+    const firstLayer = file => layers.find(layer => layer.items.some(item => item.file === file.id));
+    const row = file => {
+      const slash = file.path.lastIndexOf('/');
+      return `<li${fileViewed(file) ? ' class="is-viewed"' : ''}><button type="button" data-file-link="${file.id}" data-file-layer="${firstLayer(file)?.id || ''}" title="${escape(file.path)}"><span class="progress-list-name">${escape(file.path.slice(slash + 1))}</span><span class="progress-list-dir">${escape(file.path.slice(0, Math.max(0, slash)))}</span></button></li>`;
+    };
+    const placed = new Set();
+    const steps = layers.map(layer => {
+      const group = review.groups.find(entry => entry.layers.includes(layer));
+      const rows = layer.items.map(item => files.get(item.file)).filter(file => left.includes(file) && !placed.has(file));
+      rows.forEach(file => placed.add(file));
+      return rows.length ? `<h3>${escape(titleWithoutNumber(group?.layers.length === 1 ? group.title : layer.title))}</h3><ul>${rows.map(row).join('')}</ul>` : '';
+    }).join('');
+    const count = kind => [...files.values()].filter(file => verdict?.files?.[file.path] === kind).length;
+    const others = [count('llm') && `${count('llm')} it says an LLM can review`, count('none') && `${count('none')} it says need no review`].filter(Boolean).join(' and ');
+    const why = verdict?.files && yours.length < files.size ? `<p>JevMyPR wants a person on ${yours.length} of the ${files.size} files.${others ? ` The ${others} were marked reviewed for you.` : ''}</p>` : '';
+    const reviewed = focusOrder.map(item => files.get(item.file)).filter((file, index, all) => yours.includes(file) && fileViewed(file) && all.indexOf(file) === index);
+    const title = left.length ? `${left.length} ${left.length === 1 ? 'file still needs' : 'files still need'} you` : `All ${yours.length} files reviewed`;
+    return `<h2>${title}</h2>${why}${steps}${reviewed.length ? `<details class="progress-list-done"${left.length ? '' : ' open'}><summary>Reviewed · ${reviewed.length}</summary><ul>${reviewed.map(row).join('')}</ul></details>` : ''}`;
+  }
   const fileOpen = file => Object.hasOwn(state.fileOpen, file.path) ? state.fileOpen[file.path] : !fileViewed(file);
   const progress = items => ReviewTools.fileProgress(items.map(item => files.get(item.file).path), state.viewedFiles);
   const progressText = value => `${value.viewed} of ${value.total} files reviewed`;
@@ -215,10 +255,7 @@
     let stored = true;
     if (!adopting) try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch { stored = false; }
     queueBar();
-    $('progress').textContent = progressText({viewed:state.viewedFiles.length, total:files.size});
-    document.body.dataset.progress = $('progress').textContent; // for a theme that draws a status line
-    $('progress-bar').max = Math.max(1, files.size);
-    $('progress-bar').value = state.viewedFiles.length;
+    renderProgress();
     return stored;
   }
   // Another tab of this review saved: this one takes what was read, resolved and written there,
@@ -2840,8 +2877,7 @@
   const riskOf = fid => riskRanking?.files?.find(entry => entry.file === fid);
   // What is known about a file (ReviewTools.fileNeed). Its sidebar row carries the risk word only;
   // who has to read it is said by the file's own header, by the tip on the word, and by the list
-  // the verdict strip opens (ReviewVerdict.yoursHTML).
-  let verdict = null; // JevMyPR's, on the served page once the reviewer turned it on (ReviewVerdict.set)
+  // the list the footer opens.
   const needOf = file => ReviewTools.fileNeed(verdict?.files?.[file.path], riskOf(file.id));
   const needTip = need => `data-tip="${escape(need.lines.join('\n'))}" aria-label="${escape(need.lines.join('. '))}"`;
   // The label beside a file's reviewed box; a phone has room for the second word only.
@@ -2856,11 +2892,6 @@
     return `<span class="need-set" data-need="${file.id}">${need?.who ? `<span class="need-who-label is-${need.who}" ${needTip(need)}>${escape(ReviewTools.needLabel(need.who))}</span>` : ''}${word}</span>`;
   }
   window.ReviewVerdict = {
-    // The files JevMyPR wants a person to read, in reading order, each a link to it.
-    yoursHTML() {
-      const rows = layers.flatMap(layer => layer.items.map(item => [layer, files.get(item.file)])).filter(([, file]) => verdict?.files?.[file.path] === 'human');
-      return rows.map(([layer, file]) => `<li${fileViewed(file) ? ' class="is-viewed"' : ''}><button type="button" data-file-link="${file.id}" data-file-layer="${layer.id}"><span>${escape(file.path)}</span>${needMark(file)}</button></li>`).join('');
-    },
     // What opens a file by its path, in reading order, for a link drawn elsewhere: '' when it is not here.
     openAttributes(path) {
       const file = filesByPath.get(path);
@@ -2878,7 +2909,7 @@
       state.autoReviewed = Array.isArray(state.autoReviewed) ? state.autoReviewed : [];
       const cleared = snapshot.files.filter(file => ['llm', 'none'].includes(ready?.files?.[file.path]) && !state.autoReviewed.includes(file.path));
       cleared.forEach(file => { state.autoReviewed.push(file.path); if (!fileViewed(file)) showViewed(file, true); });
-      if (cleared.length) persist();
+      if (cleared.length) persist(); else renderProgress();
       renderNavigation();
       document.querySelectorAll('#content [data-need]').forEach(mark => { const file = files.get(mark.dataset.need); if (file) mark.outerHTML = needMark(file, true); });
     }
@@ -4747,16 +4778,6 @@
     const slug = mainAgent();
     if (chip && ($('bar-agent').dataset.tone !== tone || $('bar-agent').dataset.agent !== slug)) { $('bar-agent').dataset.tone = tone; $('bar-agent').dataset.agent = slug; $('bar-agent').innerHTML = `<span class="ui-presence">${UI.Avatar({agent: slug, size: 'xs', className: 'bar-agent-mark'})}${UI.PresenceDot(tone)}</span>`; }
     if (chip && $('bar-agent').title !== chip.title) { $('bar-agent').title = chip.title; $('bar-agent').setAttribute('aria-label', chip.getAttribute('aria-label') || chip.title); }
-    // How many files need the reader, from the verdict strip, for a theme that shows it by the progress instead.
-    const need = document.querySelector('#dcr-jev .dcr-jev-yours');
-    $('progress-need').hidden = !need;
-    if (need) {
-      const said = need.textContent.trim().replace(/\s+you$/, ' you');
-      if ($('progress-need').textContent !== said) $('progress-need').textContent = said;
-      const strip = document.getElementById('dcr-jev').textContent.replace(/\s+/g, ' ').trim();
-      if ($('progress-need').title !== strip) $('progress-need').title = strip;
-      if (!queueBar.watching) { queueBar.watching = true; new MutationObserver(queueBar).observe(document.getElementById('dcr-jev'), {subtree: true, childList: true, characterData: true}); }
-    }
     // On the Overview there is no way back to it, however the reader got here.
     if (state.view === 'overview') while (definitionTrail.at(-1)?.view === 'overview') definitionTrail.pop();
     const last = drawBack();
@@ -4800,7 +4821,14 @@
   $('bar-left').addEventListener('click', () => $('bar-meta').click());
   $('bar-update').addEventListener('click', () => document.getElementById('dcr-update')?.click());
   $('bar-nav').addEventListener('click', () => $('nav-toggle').click());
-  $('progress-need').addEventListener('click', () => setTimeout(() => document.querySelector('#dcr-jev .dcr-jev-yours')?.click()));
+  $('progress-list').addEventListener('toggle', event => {
+    if (event.newState !== 'open') return;
+    $('progress-list').innerHTML = progressListHTML();
+    const at = $('progress-need').getBoundingClientRect();
+    $('progress-list').style.left = `${Math.max(8, at.left)}px`;
+    $('progress-list').style.bottom = `${Math.max(8, innerHeight - at.top + 10)}px`;
+  });
+  $('progress-list').addEventListener('click', event => { if (event.target.closest('[data-file-link]')) $('progress-list').hidePopover(); });
   // The field grows with what is written, and the bar takes its tall shape once the text wraps.
   const fitBarInput = () => {
     const field = $('bar-input');

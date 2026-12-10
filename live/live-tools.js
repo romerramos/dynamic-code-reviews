@@ -536,7 +536,7 @@ globalThis.LiveTools = (() => {
       const fact = (html, key = false) => `<span class="dcr-jev-fact${key ? ' is-key' : ''}">${html}</span>`;
       const facts = [
         typeof verdict.confidence === 'number' ? `${Math.round(verdict.confidence * 100)}% confidence` : null,
-        said.length ? fact(yours ? `<button type="button" class="dcr-jev-yours" popovertarget="dcr-jev-list" title="List them">${plural(yours, 'file needs', 'files need')} you</button>` : '<strong>0 files need you</strong>', true) : null,
+        said.length ? fact(yours ? `<button type="button" class="dcr-jev-yours" popovertarget="progress-list" title="List them">${plural(yours, 'file needs', 'files need')} you</button>` : '<strong>0 files need you</strong>', true) : null,
         count('llm') ? `${count('llm')} an LLM can review` : null,
         count('none') ? `${plural(count('none'), 'needs', 'need')} no review` : null,
         unread || verdict.truncated ? `${unread || 'some'} not read` : null

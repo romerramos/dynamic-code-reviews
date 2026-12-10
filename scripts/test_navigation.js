@@ -594,3 +594,24 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   assert.equal(line.replace(/<[^>]+>/g, ''), 'return render_missing if missing?', 'The line reads as written');
   console.log('PASS a name links to its definition, a Ruby predicate with its ?, and its definition lists its uses');
 }
+
+// The list's foot counts only the files that need you: with JevMyPR's verdict, those it wants a
+// person on. A file it leaves to an LLM starts reviewed and is not counted, and reviewing one of
+// yours moves the count.
+{
+  get('data').textContent = JSON.stringify(data);
+  const window = {ReviewIcons:{check:'<svg class="lucide"></svg>'}, addEventListener(){}};
+  const context = vm.createContext({...sandbox, window, ReviewIcons:window.ReviewIcons});
+  vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.footTest = {progressListHTML, markViewed, files};\n})();'), context);
+  const foot = context.footTest;
+  window.ReviewVerdict.set({status:'ready', files:{[files[0].path]:'human', [files[1].path]:'llm', [files[2].path]:'human'}});
+  assert.equal(get('progress').innerHTML, '<strong>0 of 2</strong> files reviewed', 'The foot counts every file, not only those that need you');
+  assert.equal(get('progress-left').innerHTML, '2 left');
+  const list = foot.progressListHTML();
+  assert(list.startsWith('<h2>2 files still need you</h2><p>JevMyPR wants a person on 2 of the 3 files. The 1 it says an LLM can review were marked reviewed for you.</p>'), `The list does not say what is left and why: ${list}`);
+  assert(!list.includes('long_message_component.html.erb'), 'A file JevMyPR leaves to an LLM is listed as left');
+  foot.markViewed(foot.files.get('f2'), true);
+  assert.equal(get('progress').innerHTML, '<strong>1 of 2</strong> files reviewed', 'Reviewing a file that needs you does not move the count');
+  assert.match(foot.progressListHTML(), /Reviewed · 1<\/summary><ul><li class="is-viewed">[^]*message\.rb/, 'A reviewed file is not folded under Reviewed');
+  console.log('PASS the foot counts the files that need you, and lists those left by step with the reviewed ones folded');
+}

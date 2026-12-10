@@ -220,7 +220,6 @@ html[data-theme="minimal-dark"]{--bar-card-bg:color-mix(in srgb,var(--ink) 9%,va
 [data-theme^="minimal-"] #navigation .step-number:not(:has(svg)){display:none}
 /* The verdict strip is one fact by the progress: how many files need you. The rest is its tooltip. */
 [data-theme^="minimal-"] .dcr-jev{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);padding:0;border:0}
-[data-theme^="minimal-"] .progress-need{display:inline;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
 [data-theme^="minimal-"] .overview-reading :is(#my-review,.overview-evidence).review-section{border-top:0;padding-top:0;margin-top:26px}
 [data-theme^="minimal-"] .sidebar nav .nav-section button[data-view]{min-height:0;height:auto}
 
