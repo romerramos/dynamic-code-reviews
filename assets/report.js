@@ -4020,7 +4020,11 @@
       return;
     }
     if (panel.matches('.file-card') && panel.isConnected) {
-      state.fileOpen[files.get(panel.dataset.file).path] = panel.open;
+      // A card drawn open fires toggle after the drawing is done. Saving that would tell another tab
+      // of this review, which draws and saves back: the two tabs would redraw each other forever.
+      const path = files.get(panel.dataset.file).path;
+      if (state.fileOpen[path] === panel.open) return;
+      state.fileOpen[path] = panel.open;
       if (!panel.open) {
         if (panel.contains(commentAnchor)) closeComments();
         if (selection && panel.contains($(selection.hunk))) clearSelection();
