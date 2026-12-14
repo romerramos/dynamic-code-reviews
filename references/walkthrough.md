@@ -37,11 +37,11 @@ Never a `note`: behaviour worth knowing goes in the hunk's explanation, and expe
 
 A defect leads with what the user sees: the problem, steps with real screen labels and the data needed, then expected and actual. Add a cause only when the steps don't make it obvious. Separate what you saw from what you infer.
 
-### Evidence for what blocks
+### Evidence first
 
-A finding (any severity, P0 to P3) and every blocking `issue` or `suggestion` show that the code fails, before you post them. Nothing else needs evidence: a non-blocking comment or a question, which asks for what you can't know, stays light.
+A finding (any severity, P0 to P3) and every comment that says the code fails, blocking or not, show it failing before you post them. Only a question, which asks for what you can't know, or a suggestion that claims no failure (a clearer name, a simpler shape) goes without evidence.
 
-**Reach it the way it would really happen.** Start from a state the app can get into on its own: what a customer, an operator or a job does, on data the app's own rules allow. Then take the steps your comment gives, through the same way in: when they say "double-click Continue", double-click Continue and show what happened. Code that calls what sits underneath, or forces the timing with threads, barriers or sleeps, shows only what would follow if the trigger happened, not that it does: show the trigger itself first (two requests really leave the browser, the job really runs twice), or it is not reproduced. A failure you only reach by forcing a record past its validations, faking a service into an impossible answer, or imagining a volume the project doesn't have is not a defect of this change: post it, if at all, as a non-blocking `suggestion` that names that trigger. Assume a company of real but moderate size: customers and data that grow, not hyperscale. A repository's `REVIEW.md` or `CLAUDE.md` that says otherwise wins. Scale never excuses broken access control, exposed credentials, wrong money or lost data: those stay blocking whenever they can happen.
+**Reach it the way it would really happen.** Start from a state the app can get into on its own: what a customer, an operator or a job does, on data the app's own rules allow. Then take the steps your comment gives, through the same way in: when they say "double-click Continue", double-click Continue and show what happened. Code that calls what sits underneath, or forces the timing with threads, barriers or sleeps, shows only what would follow if the trigger happened, not that it does: show the trigger itself first (two requests really leave the browser, the job really runs twice), or it is not reproduced. A failure you only reach by forcing a record past its validations, faking a service into an impossible answer, or imagining a volume the project doesn't have is not a defect of this change: don't post it. Assume a company of real but moderate size: customers and data that grow, not hyperscale. A repository's `REVIEW.md` or `CLAUDE.md` that says otherwise wins. Scale never excuses broken access control, exposed credentials, wrong money or lost data: those stay blocking whenever they can happen.
 
 Then show it, the first way that fits:
 
@@ -51,7 +51,7 @@ Then show it, the first way that fits:
 
 End the body with `**Evidence**`, the proof itself so the reader can check it or run it again: the screenshot; or the test or script in a short fenced block, the command, and the output trimmed to the lines that fail. Never just "it failed".
 
-What you couldn't reproduce is not blocking: you don't know it needs fixing. Post it as a non-blocking `question` or `suggestion` saying what you tried, and no finding. When the evidence shows the code is right, drop the comment.
+Rare is not unreachable: an operator changing a setting while a customer is mid-checkout is two tabs, so take them. What you still couldn't reproduce isn't posted, not even as a non-blocking `suggestion` or a `question`: you don't know it fails, and a comment built on a guess costs the reader more than it saves. Say in Review details what you tried. When the evidence shows the code is right, drop the comment.
 
 ## Rank the risk
 
