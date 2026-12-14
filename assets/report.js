@@ -3684,15 +3684,18 @@
       event.preventDefault();
       ledgerResize.setPointerCapture(event.pointerId);
       document.body.classList.add('ledger-resizing');
-      const move = moved => setLedgerWidth(window.innerWidth - moved.clientX, false);
+      // The drag ends however the button comes up: on the edge, anywhere else, or unseen (the edge
+      // lost the pointer, or the release went to another app), which the next move shows with no button held.
+      const move = moved => moved.buttons & 1 ? setLedgerWidth(window.innerWidth - moved.clientX, false) : done();
+      const ends = ['pointerup', 'pointercancel', 'lostpointercapture'];
       const done = () => {
         document.body.classList.remove('ledger-resizing');
-        ledgerResize.removeEventListener('pointermove', move);
+        window.removeEventListener('pointermove', move, true);
+        ends.forEach(end => window.removeEventListener(end, done, true));
         setLedgerWidth($('ledger').getBoundingClientRect().width);
       };
-      ledgerResize.addEventListener('pointermove', move);
-      ledgerResize.addEventListener('pointerup', done, {once: true});
-      ledgerResize.addEventListener('pointercancel', done, {once: true});
+      window.addEventListener('pointermove', move, true);
+      ends.forEach(end => window.addEventListener(end, done, true));
     });
     // The hint follows the pointer up and down the edge.
     ledgerResize.addEventListener('pointermove', event => { if (!document.body.classList.contains('ledger-resizing')) ledgerResize.style.setProperty('--tip-y', `${event.clientY - ledgerResize.getBoundingClientRect().top}px`); });
