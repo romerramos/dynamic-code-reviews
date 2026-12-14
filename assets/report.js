@@ -140,7 +140,8 @@
     const open = inScopeFiles ? inScopeFiles.filter(file => !fileViewed(file)) : left;
     const done = counted.length - open.length;
     const noun = inScopeFiles ? scopeWords(scope) : 'files';
-    $('progress').innerHTML = open.length ? `<strong>${done} of ${counted.length}</strong> ${noun} reviewed` : `<strong>All ${counted.length}</strong> ${noun} reviewed`;
+    // JevMyPR can leave nothing for a person: say so, not "All 0 files reviewed".
+    $('progress').innerHTML = open.length ? `<strong>${done} of ${counted.length}</strong> ${noun} reviewed` : counted.length || inScopeFiles ? `<strong>All ${counted.length}</strong> ${noun} reviewed` : '<strong>No human review needed</strong>';
     $('progress-left').innerHTML = open.length ? `${open.length} left` : icon('check');
     const rest = inScopeFiles ? left.filter(file => !inScopeFiles.includes(file)).length : 0;
     $('progress-rest').hidden = !inScopeFiles;
@@ -170,7 +171,7 @@
     const others = [count('llm') && `${count('llm')} it says an LLM can review`, count('none') && `${count('none')} it says need no review`].filter(Boolean).join(' and ');
     const why = verdict?.files && yours.length < files.size ? `<p>JevMyPR wants a person on ${yours.length} of the ${files.size} files.${others ? ` The ${others} were marked reviewed for you.` : ''}</p>` : '';
     const reviewed = focusOrder.map(item => files.get(item.file)).filter((file, index, all) => yours.includes(file) && fileViewed(file) && all.indexOf(file) === index);
-    const title = left.length ? `${left.length} ${left.length === 1 ? 'file still needs' : 'files still need'} you` : `All ${yours.length} files reviewed`;
+    const title = left.length ? `${left.length} ${left.length === 1 ? 'file still needs' : 'files still need'} you` : yours.length ? `All ${yours.length} files reviewed` : 'No human review needed';
     return `<h2>${title}</h2>${why}${steps}${reviewed.length ? `<details class="progress-list-done"${left.length ? '' : ' open'}><summary>Reviewed · ${reviewed.length}</summary><ul>${reviewed.map(row).join('')}</ul></details>` : ''}`;
   }
   const fileOpen = file => Object.hasOwn(state.fileOpen, file.path) ? state.fileOpen[file.path] : !fileViewed(file);
