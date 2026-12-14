@@ -3432,6 +3432,18 @@
     if (next) next.disabled = current >= headings.length - 1;
   }
   $('content').addEventListener('scroll', updateChangeNavigation, {passive:true});
+  // The bar and the Overview's panel float over the page but sit outside it, so a wheel over them
+  // would scroll nothing. It scrolls the page, unless what is under it scrolls that way itself.
+  document.querySelector('.review-area').addEventListener('wheel', event => {
+    const page = $('content');
+    if (event.ctrlKey || page.contains(event.target) || !event.deltaY) return;
+    for (let box = event.target; box && box !== event.currentTarget; box = box.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(box).overflowY) || box.scrollHeight <= box.clientHeight) continue;
+      if (event.deltaY < 0 ? box.scrollTop > 0 : box.scrollTop + box.clientHeight < box.scrollHeight - 1) return;
+    }
+    const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? page.clientHeight : 1;
+    page.scrollBy({top: event.deltaY * unit, behavior: 'instant'});
+  }, {passive:true});
   // In a walkthrough step the files scroll past together, so the sidebar follows: it marks the file
   // whose diff has reached the upper part of the reading area, and keeps that entry in sight.
   let followFrame = 0;
