@@ -196,6 +196,7 @@ module DCR
         - Always give the word, also when you could not check everything; then say what you could not check.
         - Then 2 to 4 short sentences in plain, simple words: what in the new code makes you say so. Name the file and line when it helps.
         - Say so if the change broke or left out something the comment was about.
+        - Still applies needs its proof: the new line that still does it, and the case where it goes wrong (the steps a person takes, or the input). A cost no one would notice, or a doubt you can't point to a line for, is not proof: then it is Addressed, and you say what you couldn't check.
         - You may read files in this repository to check; they are the new code. Do not change anything.
         - You may search the web for what this repository cannot tell you, such as how a library or an API behaves; the code here decides.
 

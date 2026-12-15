@@ -28,6 +28,7 @@ def with_agents(scripts)
 end
 
 assert(DCR::Agents.check(' Codex ') == 'codex', 'Agent names are normalised')
+assert(DCR::Agents.check('claude-code') == 'claude', 'An agent named after its CLI is the agent the page has a logo for')
 begin
   DCR::Agents.check('rm -rf')
   assert(false, 'An agent name with spaces was accepted')

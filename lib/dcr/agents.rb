@@ -76,10 +76,13 @@ module DCR
 
     def name(slug) = KNOWN.dig(slug, 'name') || slug.to_s.capitalize
 
+    # What an agent calls itself after its CLI (claude-code) is the agent the page knows, logo and all.
+    ALIASES = {'claude-code' => 'claude', 'claudecode' => 'claude', 'codex-cli' => 'codex', 'gemini-cli' => 'gemini', 'grok-cli' => 'grok', 'cursor-agent' => 'cursor'}.freeze
+
     def check(slug)
       slug = slug.to_s.strip.downcase
       raise ArgumentError, 'An agent is a short lowercase name, like claude or codex' unless slug.match?(SLUG)
-      slug
+      ALIASES.fetch(slug, slug)
     end
 
     # The agent running this command, from the variables its CLI sets; nil when it cannot tell.
