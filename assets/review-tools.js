@@ -747,6 +747,24 @@ globalThis.ReviewTools = (() => {
     const word = RISK_WORDS[level?.key] || null;
     return who || word ? {who, word, tone: word ? level.key : null, lines} : null;
   }
+  // JevMyPR's board, as the list the foot opens says it: the summary, then one line for the verdict
+  // (how many of the members that answered chose it, and the board's confidence) and one per
+  // member, in the order JevMyPR sent them. null when the verdict came before the board.
+  const MEMBERS = {jev: 'Jev', openai: 'OpenAI', gemini: 'Gemini'};
+  const VERDICT_WORDS = {human: 'Human review', llm: 'LLM review', none: 'No review'};
+  const percent = value => typeof value === 'number' ? `${Math.round(value * 100)}%` : '';
+  function boardVotes(verdict) {
+    const summary = typeof verdict?.summary === 'string' && verdict.summary.trim() ? verdict.summary.trim() : null;
+    const votes = Object.entries(verdict?.votes || {}).map(([member, vote]) => ({
+      who: MEMBERS[member] || member.charAt(0).toUpperCase() + member.slice(1),
+      pick: VERDICT_WORDS[vote?.verdict] || null, chosen: !!vote?.verdict && vote.verdict === verdict.verdict,
+      confidence: VERDICT_WORDS[vote?.verdict] ? percent(vote.confidence) : '', model: vote?.verdict ? vote.model || '' : ''
+    }));
+    if (!summary && !votes.length) return null;
+    const answered = votes.filter(vote => vote.pick).length;
+    const head = votes.length ? [`${VERDICT_WORDS[verdict.verdict] || verdict.verdict}, ${votes.filter(vote => vote.chosen).length} of ${answered}`, percent(verdict.confidence)].filter(Boolean).join(' · ') : null;
+    return {summary, head, votes};
+  }
   const RISK_TAGS = {security: 'Security', 'data-volume': 'Data volume', schema: 'Schema', money: 'Money', background: 'Background work', contract: 'Contract', 'shared-code': 'Shared code', 'user-facing': 'User-facing'};
   const riskTag = tag => RISK_TAGS[tag] || tag;
   // Most risky first; files of equal score keep the agent's order.
@@ -775,5 +793,5 @@ globalThis.ReviewTools = (() => {
     return views.includes(savedView) ? savedView : 'overview';
   };
 
-  return {githubResolved, resolvedOnGitHub, waitsOnReader, whenText, ledgerPlace, screenshotLink, issueUrl, pullRequestDescription, overviewShows, whereLine, ledgerBy, pathParts, pathFit, modelName, modelText, riskLevel, fileNeed, needLabel, riskTag, riskFiles, ledgerOpen, popoverPlace, landing, markdown, markdownInline: inline, focusFiles, layerFiles, sidebarFiles, fullFileHunks, componentGroups, categories, category, walkthroughSections, viewedFiles, fileProgress, anchor, outdatedWhere, displayRows, splitComment, sourceText, commentText, reviewText, setConversationSource, githubItem, overviewFeedback, comparisonText, stageText, where, scopeLabel, sha256, githubLink, githubFileLink, evidenceFlows, flowLines, flowOwner, commentBody, postingText, previewEligible, pendingPreviews, previewLifecycle, requestPreviews, visualPrompt};
+  return {githubResolved, resolvedOnGitHub, waitsOnReader, whenText, ledgerPlace, screenshotLink, issueUrl, pullRequestDescription, overviewShows, whereLine, ledgerBy, pathParts, pathFit, modelName, modelText, riskLevel, fileNeed, needLabel, boardVotes, riskTag, riskFiles, ledgerOpen, popoverPlace, landing, markdown, markdownInline: inline, focusFiles, layerFiles, sidebarFiles, fullFileHunks, componentGroups, categories, category, walkthroughSections, viewedFiles, fileProgress, anchor, outdatedWhere, displayRows, splitComment, sourceText, commentText, reviewText, setConversationSource, githubItem, overviewFeedback, comparisonText, stageText, where, scopeLabel, sha256, githubLink, githubFileLink, evidenceFlows, flowLines, flowOwner, commentBody, postingText, previewEligible, pendingPreviews, previewLifecycle, requestPreviews, visualPrompt};
 })();

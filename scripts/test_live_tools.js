@@ -411,6 +411,20 @@ assert.equal(need(null, {score: 20, reason: 'r'}), null);
 assert.equal(need(undefined, null), null);
 console.log('PASS a file row keeps who reads it apart from how risky it is');
 
+const board = globalThis.ReviewTools.boardVotes;
+const split = board({verdict: 'human', confidence: 0.53, summary: ' Jev and Gemini chose Human review. ', votes: {
+  jev: {model: 'jev-1.14.0', verdict: 'human', confidence: 0.58}, openai: {model: 'gpt-6-luna', verdict: 'llm', confidence: 0.53}, gemini: {model: 'gemini-decision-1', verdict: 'human', confidence: 0.54}}});
+assert.equal(split.summary, 'Jev and Gemini chose Human review.');
+assert.equal(split.head, 'Human review, 2 of 3 · 53%', 'a split board says how many chose the verdict, and the board\'s confidence');
+assert.deepEqual(split.votes.map(vote => [vote.who, vote.pick, vote.chosen, vote.confidence]), [['Jev', 'Human review', true, '58%'], ['OpenAI', 'LLM review', false, '53%'], ['Gemini', 'Human review', true, '54%']]);
+const noAnswer = board({verdict: 'human', confidence: 0.61, summary: null, votes: {jev: {model: 'jev-1.14.0', verdict: 'human', confidence: 0.58}, gemini: {model: null, verdict: null, confidence: null}}});
+assert.equal(noAnswer.summary, null, 'no summary is left out, the votes still show');
+assert.equal(noAnswer.head, 'Human review, 1 of 1 · 61%', 'a member that did not answer is not counted');
+assert.deepEqual(noAnswer.votes[1], {who: 'Gemini', pick: null, chosen: false, confidence: '', model: ''});
+assert.equal(board({verdict: 'human', confidence: 0.9, votes: {}}), null, 'a verdict from before the board shows as it did');
+assert.equal(board({verdict: 'none', summary: 'Docs only.', votes: {}}).head, null, 'a summary without votes has no vote line');
+console.log('PASS the foot\'s list says how JevMyPR\'s board voted, whoever answered');
+
 // Emoji names between colons: what is being typed, and what to offer for it.
 {
   const at = text => tools.emojiToken(text, text.length);

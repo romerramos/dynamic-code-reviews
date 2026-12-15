@@ -37,14 +37,41 @@ puts 'request: the title and each file with its hunks, as JevMyPR expects'
 
 # Success, an error response, and no network.
 calls = []
-answer = {'verdict' => 'human', 'confidence' => 0.8, 'diff_truncated' => false, 'url' => 'https://jevmypr.romerramos.me/verdicts/tok',
-          'files' => [{'filename' => 'README.md', 'verdict' => 'none'}, {'filename' => 'app/new.rb', 'verdict' => 'human'}, {'filename' => 'logo.png', 'verdict' => nil, 'skipped' => 'no_patch'}]}
+BOARD = {'jev' => {'model' => 'jev-1.14.0', 'verdict' => 'human', 'confidence' => 0.73}, 'openai' => {'model' => 'gpt-6-luna', 'verdict' => 'human', 'confidence' => 0.94},
+         'gemini' => {'model' => 'gemini-decision-1', 'verdict' => 'human', 'confidence' => 0.8}}.freeze
+answer = {'verdict' => 'human', 'confidence' => 0.8, 'summary' => 'This fixes a typo and adds a file. Jev, OpenAI, and Gemini all chose Human review.', 'votes' => BOARD,
+          'diff_truncated' => false, 'url' => 'https://jevmypr.romerramos.me/verdicts/tok',
+          'files' => [{'filename' => 'README.md', 'verdict' => 'none', 'votes' => {'jev' => 'none', 'openai' => 'none', 'gemini' => 'none'}},
+                      {'filename' => 'app/new.rb', 'verdict' => 'human', 'votes' => {'jev' => 'human', 'openai' => 'human', 'gemini' => 'human'}},
+                      {'filename' => 'logo.png', 'verdict' => nil, 'skipped' => 'no_patch'}]}
 reply = [200, {}, JSON.generate(answer)]
 jev = DCR::JevMyPR.new(post: ->(uri, json) { calls << [uri.to_s, JSON.parse(json)]; reply })
 ready = jev.ask(request)
 assert(calls == [[DCR::JevMyPR::URL, request]], 'One POST to the verdicts endpoint with the request')
 assert(ready.values_at('status', 'verdict', 'confidence', 'truncated', 'url') == ['ready', 'human', 0.8, false, answer['url']], "The verdict comes back as the page shows it: #{ready}")
 assert(ready['files'] == {'README.md' => 'none', 'app/new.rb' => 'human', 'logo.png' => nil} && ready['skipped'] == {'logo.png' => 'no_patch'}, 'Each file has its verdict, or why it has none')
+assert(ready['summary'] == answer['summary'] && ready['votes'] == BOARD, "The board's summary and each member's vote come back: #{ready}")
+assert(ready['file_votes'] == {'README.md' => {'jev' => 'none', 'openai' => 'none', 'gemini' => 'none'}, 'app/new.rb' => {'jev' => 'human', 'openai' => 'human', 'gemini' => 'human'}}, 'Each file with a verdict has every member\'s pick; a skipped file has none')
+
+# A split board: the verdict is the board's, and each member keeps its own pick, for the change and for a file.
+reply = [200, {}, JSON.generate(answer.merge('verdict' => 'human', 'confidence' => 0.58,
+                                             'votes' => BOARD.merge('openai' => {'model' => 'gpt-6-luna', 'verdict' => 'llm', 'confidence' => 0.66}),
+                                             'files' => [{'filename' => 'app/new.rb', 'verdict' => 'llm', 'votes' => {'jev' => 'llm', 'openai' => 'human', 'gemini' => 'llm'}}]))]
+split = jev.ask(request)
+assert(split.values_at('verdict', 'confidence') == ['human', 0.58] && split['votes'].transform_values { |vote| vote['verdict'] } == {'jev' => 'human', 'openai' => 'llm', 'gemini' => 'human'}, "A split vote keeps who chose what: #{split}")
+assert(split['files'] == {'app/new.rb' => 'llm'} && split['file_votes'] == {'app/new.rb' => {'jev' => 'llm', 'openai' => 'human', 'gemini' => 'llm'}}, 'A file the board split on keeps its verdict and each pick')
+
+# No summary, a member that did not answer and one that was not asked: the verdict still stands.
+reply = [200, {}, JSON.generate(answer.merge('summary' => nil, 'votes' => BOARD.slice('jev').merge('gemini' => {'model' => nil, 'verdict' => nil, 'confidence' => nil}),
+                                             'files' => [{'filename' => 'app/new.rb', 'verdict' => 'human', 'votes' => {'jev' => 'human', 'gemini' => nil}}]))]
+quiet = jev.ask(request)
+assert(quiet.values_at('status', 'verdict', 'summary') == ['ready', 'human', nil], "No summary is no summary, and still a verdict: #{quiet}")
+assert(quiet['votes'] == {'jev' => BOARD['jev'], 'gemini' => {'model' => nil, 'verdict' => nil, 'confidence' => nil}}, 'A member that did not answer is there with nothing; one not asked is not there')
+assert(quiet['file_votes'] == {'app/new.rb' => {'jev' => 'human', 'gemini' => nil}}, 'A member with no answer for a file has nil for it')
+reply = [200, {}, JSON.generate(answer.merge('votes' => {}, 'files' => [{'filename' => 'app/new.rb', 'verdict' => 'human'}]).except('summary'))]
+before = jev.ask(request)
+assert(before.values_at('status', 'summary', 'votes', 'file_votes') == ['ready', nil, {}, {}], "A verdict saved before the board existed has no votes: #{before}")
+
 reply = [200, {}, JSON.generate(answer.merge('url' => 'https://elsewhere.example/x'))]
 assert(jev.ask(request)['url'].nil?, 'Only a link to JevMyPR itself is kept')
 reply = [200, {}, JSON.generate(answer.merge('url' => nil))]
@@ -62,7 +89,7 @@ assert(jev.ask(request)['status'] == 'error', 'An unknown verdict is not a verdi
   down = DCR::JevMyPR.new(post: ->(*) { raise failure }).ask(request)
   assert(down.values_at('status', 'code') == %w[error unreachable] && down['message'].start_with?('JevMyPR could not be reached'), "No network must be an error to show, not a crash: #{failure.class}")
 end
-puts 'ask: a verdict, JevMyPR saying no, and no network all come back as something to show'
+puts 'ask: a verdict with its board\'s votes and summary, a split board, a member with no answer, JevMyPR saying no, and no network all come back as something to show'
 
 # The server: on by default; nothing is sent for a repository whose reviewer turned it off.
 Dir.mktmpdir('dcr-jev-test') do |directory|
@@ -89,7 +116,7 @@ Dir.mktmpdir('dcr-jev-test') do |directory|
   assert(code == 200 && on['enabled'] == true && on['verdict']['status'] == 'asking', "Opening a review asks at once, unless turned off: #{on}")
   wait_for('The verdict never arrived') { verdict.call&.fetch('status') == 'ready' }
   assert(sent == [request], "The revision's diff and title are what is sent: #{sent}")
-  assert(verdict.call.values_at('verdict', 'confidence') == ['human', 0.8], 'Every open page gets the verdict with the state')
+  assert(verdict.call.values_at('verdict', 'confidence', 'summary', 'votes') == ['human', 0.8, answer['summary'], BOARD], 'Every open page gets the verdict, the summary and the votes with the state')
   assert(post.({'key' => KEY, 'enabled' => true})[1]['enabled'] == true, 'Turning it on again is remembered')
   post.({'key' => KEY})
   post.({'key' => "dynamic-review:#{FP}:feature:2"})

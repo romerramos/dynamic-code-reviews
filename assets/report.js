@@ -170,9 +170,12 @@
     const count = kind => [...files.values()].filter(file => verdict?.files?.[file.path] === kind).length;
     const others = [count('llm') && `${count('llm')} it says an LLM can review`, count('none') && `${count('none')} it says need no review`].filter(Boolean).join(' and ');
     const why = verdict?.files && yours.length < files.size ? `<p>JevMyPR wants a person on ${yours.length} of the ${files.size} files.${others ? ` The ${others} were marked reviewed for you.` : ''}</p>` : '';
+    // How JevMyPR's board got there: its summary, then the verdict and each member's pick, as text.
+    const board = ReviewTools.boardVotes(verdict);
+    const boardHTML = board ? `${board.summary ? `<p class="progress-list-summary">${escape(board.summary)}</p>` : ''}${board.head ? `<h3>${escape(board.head)}</h3><dl class="progress-list-board">${board.votes.map(vote => `<div${vote.pick ? '' : ' class="is-quiet"'}><dt>${escape(vote.who)}</dt><dd${vote.chosen ? ' class="is-chosen"' : ''}>${vote.pick ? escape(vote.pick) : 'Did not answer'}</dd><dd>${escape(vote.confidence)}</dd><dd title="${escape(vote.model)}">${escape(vote.model)}</dd></div>`).join('')}</dl>` : ''}` : '';
     const reviewed = focusOrder.map(item => files.get(item.file)).filter((file, index, all) => yours.includes(file) && fileViewed(file) && all.indexOf(file) === index);
     const title = left.length ? `${left.length} ${left.length === 1 ? 'file still needs' : 'files still need'} you` : yours.length ? `All ${yours.length} files reviewed` : 'No human review needed';
-    return `<h2>${title}</h2>${why}${steps}${reviewed.length ? `<details class="progress-list-done"${left.length ? '' : ' open'}><summary>Reviewed · ${reviewed.length}</summary><ul>${reviewed.map(row).join('')}</ul></details>` : ''}`;
+    return `<h2>${title}</h2>${why}${boardHTML}${steps}${reviewed.length ? `<details class="progress-list-done"${left.length ? '' : ' open'}><summary>Reviewed · ${reviewed.length}</summary><ul>${reviewed.map(row).join('')}</ul></details>` : ''}`;
   }
   const fileOpen = file => Object.hasOwn(state.fileOpen, file.path) ? state.fileOpen[file.path] : !fileViewed(file);
   const progress = items => ReviewTools.fileProgress(items.map(item => files.get(item.file).path), state.viewedFiles);

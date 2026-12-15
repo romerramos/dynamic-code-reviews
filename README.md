@@ -351,16 +351,18 @@ References: [review JSON](references/report-schema.md), [incremental reviews](re
   the review's. `default` names a lens per harness (`claude`, from `CLAUDECODE` in the environment) and `*`
   for the rest. The choice is kept in `~/.config/dcr/settings.json` as `reviewLens`, the level as `reviewEffort`.
 - **JevMyPR's verdict** (`lib/dcr/jevmypr.rb`) is the strip above a served review: whether the
-  change needs a human review, an LLM review or none, with the confidence and a link to the verdict
-  page, and how many files need the reviewer, which opens a list of them. A file's own header says
-  what JevMyPR thinks of it; the sidebar only carries the risk word (`CRIT`, `HIGH`, `MED`) on
-  the files the Risk ranking calls out, and the tip on that word says both. It comes from
-  [JevMyPR's open API](https://github.com/romerramos/jevmypr#open-api), an outside service, so it is
-  on by default, and the reviewer can turn it off per repository in Settings (kept in
-  `~/.config/dcr/settings.json`). While it is on, the server sends the
-  review's title and every changed file's name and patch, once per diff, and keeps the answer in the
-  series' `state.json`. When JevMyPR is unreachable or refuses (rate limit, budget, too big), the
-  strip shows its message and the review works as usual. Exports never carry it.
+  change needs a human review, an LLM review or none, with its decision board's confidence and a
+  link to the verdict page, and how many files need the reviewer, which opens a list of them. That
+  list, also opened from the sidebar's foot, gives JevMyPR's summary and how each member of its
+  board (Jev, OpenAI, Gemini) voted. A file's own header says what JevMyPR thinks of it; the sidebar
+  only carries the risk word (`CRIT`, `HIGH`, `MED`) on the files the Risk ranking calls out, and
+  the tip on that word says both. It comes from [JevMyPR's open
+  API](https://github.com/romerramos/jevmypr#open-api), an outside service, so it is on by default,
+  and the reviewer can turn it off per repository in Settings (kept in
+  `~/.config/dcr/settings.json`). While it is on, the server sends the review's title and every
+  changed file's name and patch, once per diff, and keeps the answer in the series' `state.json`.
+  When JevMyPR is unreachable or refuses (rate limit, budget, too big), the strip shows its message
+  and the review works as usual. Exports never carry it.
 - **Themes** are pairs of [daisyUI themes](https://daisyui.com/docs/themes/), `NAME-light` and
   `NAME-dark`, in `assets/themes/NAME.css`; the page sets `data-theme="NAME-light"` and
   `data-mode="light"`. `assets/themes/base.css` is the contract: every colour the app's stylesheets

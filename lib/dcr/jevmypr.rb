@@ -13,6 +13,7 @@ module DCR
   class JevMyPR
     URL = 'https://jevmypr.romerramos.me/api/verdicts'
     VERDICTS = %w[human llm none].freeze
+    MEMBER = /\A[a-z0-9_-]{1,40}\z/ # a board member's key: jev, openai, gemini, or one added later
     FILES_LIMIT = 3000
     PATCH_LIMIT = 1_000_000 # JevMyPR takes 1 MB of patches in a 2 MB body; later files go without theirs
     OPEN_SECONDS = 8
@@ -50,9 +51,13 @@ module DCR
       header.match?(/^rename from /) ? 'renamed' : 'modified'
     end
 
-    # Always a hash the page can show: {'status' => 'ready', verdict, confidence, files, ...} or
-    # {'status' => 'error', code, message, retry_at}. files maps each path to its verdict, or to
-    # nil with the reason in skipped.
+    # Always a hash the page can show: {'status' => 'ready', verdict, confidence, summary, votes,
+    # files, file_votes, ...} or {'status' => 'error', code, message, retry_at}. confidence is the
+    # board's: its members' average probability for the chosen verdict. votes maps each member that
+    # was asked to {model, verdict, confidence}, all nil when it did not answer; a member left out
+    # was not asked, and a verdict from before the board has none. files maps each path to its
+    # verdict, or to nil with the reason in skipped; file_votes maps a path with a verdict to each
+    # member's pick for it.
     def ask(request)
       status, headers, body = @post.call(@uri, JSON.generate(request))
       data = begin
@@ -71,13 +76,24 @@ module DCR
     def ready(data)
       listed = Array(data['files']).select { |file| file.is_a?(Hash) && file['filename'].is_a?(String) }
       url = data['url'].to_s
-      {'status' => 'ready', 'verdict' => data['verdict'], 'confidence' => data['confidence'].is_a?(Numeric) ? data['confidence'].to_f.clamp(0.0, 1.0) : nil,
-       'files' => listed.to_h { |file| [file['filename'], VERDICTS.include?(file['verdict']) ? file['verdict'] : nil] },
+      summary = data['summary'].is_a?(String) ? data['summary'].strip[0, 600] : ''
+      {'status' => 'ready', 'verdict' => data['verdict'], 'confidence' => probability(data['confidence']),
+       'summary' => summary.empty? ? nil : summary, # nil when it could not be written: the verdict still stands
+       'votes' => members(data['votes']).transform_values do |vote|
+         vote = {} unless vote.is_a?(Hash)
+         {'model' => vote['model'].is_a?(String) ? vote['model'][0, 80] : nil, 'verdict' => verdict(vote['verdict']), 'confidence' => probability(vote['confidence'])}
+       end,
+       'files' => listed.to_h { |file| [file['filename'], verdict(file['verdict'])] },
+       'file_votes' => listed.select { |file| file['votes'].is_a?(Hash) }.to_h { |file| [file['filename'], members(file['votes']).transform_values { |pick| verdict(pick) }] },
        'skipped' => listed.select { |file| file['skipped'] }.to_h { |file| [file['filename'], file['skipped'].to_s[0, 40]] },
        'truncated' => data['diff_truncated'] == true,
        'url' => url.start_with?("#{@uri.scheme}://#{@uri.host}") ? url[0, 500] : nil, # only a link to JevMyPR itself
        'at' => Time.now.utc.iso8601}
     end
+
+    def verdict(value) = VERDICTS.include?(value) ? value : nil
+    def probability(value) = value.is_a?(Numeric) ? value.to_f.clamp(0.0, 1.0) : nil
+    def members(votes) = votes.is_a?(Hash) ? votes.select { |member, _| member.match?(MEMBER) } : {}
 
     def refused(status, headers, data)
       wait = headers.to_h { |name, value| [name.to_s.downcase, value] }['retry-after'].to_s
