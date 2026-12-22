@@ -117,10 +117,49 @@ module DCR
 
     # --- browser progress -------------------------------------------------------------
 
-    def save_blob(key, blob)
+    # base: the copy the page's progress was built on (what the server seeded it with, or its last
+    # save that arrived). Only what the page changed since then is applied, so a tab, browser or
+    # device holding an older copy cannot put back what another one undid, nor undo what it did.
+    # Returns the merged progress, for the page to draw what was saved elsewhere.
+    def save_blob(key, blob, base = nil)
       check_key(key)
       raise ArgumentError, 'Saved progress must be an object' unless blob.is_a?(Hash)
-      update { |state| state['blobs'][key] = blob }
+      raise ArgumentError, 'The progress a save was built on must be an object' unless base.nil? || base.is_a?(Hash)
+      update { |state| state['blobs'][key] = state['blobs'][key] ? self.class.merge(state['blobs'][key], base || {}, blob) : blob }
+    end
+
+    MISSING = Object.new.freeze
+
+    # A three-way merge of saved progress: what is saved (theirs), what a page built on (base), and
+    # what it sends (mine). A part it did not change keeps what is saved. Lists of names (viewed
+    # files, resolved comments) and of entries with an id (its own comments) take only its additions
+    # and removals; an object, each of its fields. Anything else it changed is its own.
+    def self.merge(theirs, base, mine)
+      return theirs if mine == base
+      if mine.is_a?(Hash) && theirs.is_a?(Hash)
+        base = {} unless base.is_a?(Hash)
+        (theirs.keys | mine.keys).each_with_object({}) do |name, out|
+          value = merge(theirs.fetch(name, MISSING), base.fetch(name, MISSING), mine.fetch(name, MISSING))
+          out[name] = value unless value.equal?(MISSING)
+        end
+      elsif mine.is_a?(Array) && theirs.is_a?(Array)
+        base = [] unless base.is_a?(Array)
+        all = theirs + base + mine
+        if all.all? { |item| item.is_a?(Hash) && item.key?('id') }
+          by_id = ->(list) { list.to_h { |item| [item['id'], item] } }
+          saved, built, sent = by_id.(theirs), by_id.(base), by_id.(mine)
+          (saved.keys | sent.keys).filter_map do |id|
+            value = merge(saved.fetch(id, MISSING), built.fetch(id, MISSING), sent.fetch(id, MISSING))
+            value unless value.equal?(MISSING)
+          end
+        elsif all.none? { |item| item.is_a?(Hash) || item.is_a?(Array) }
+          (theirs - (base - mine)) | (mine - base)
+        else
+          mine
+        end
+      else
+        mine
+      end
     end
 
     # Progress found elsewhere (the archive, an earlier revision), for a key that has none yet:
@@ -194,7 +233,11 @@ module DCR
       check_key(to)
       update do |state|
         moved = state['moved'] ||= {}
-        state.each_value { |part| part[to] = part.delete(from) if part.is_a?(Hash) && !part.equal?(moved) && part.key?(from) }
+        # Progress kept beside the review's own (`KEY:try-seen`) moves with it.
+        state.each_value do |part|
+          next unless part.is_a?(Hash) && !part.equal?(moved)
+          part.keys.select { |name| name == from || name.start_with?("#{from}:") }.each { |name| part[to + name.delete_prefix(from)] = part.delete(name) }
+        end
         state['outbox'].each { |entry| entry['key'] = to if entry['key'] == from }
         # Agents asked before the move still answer under the old key: it points here, one hop, so
         # their answers reach the thread the page reads instead of a copy nobody sees.
@@ -204,8 +247,14 @@ module DCR
       end
     end
 
-    # Where a key's review is now, after any rekey since it was handed out.
-    def current(state, key) = state.dig('moved', key) || key
+    # Where a key's review is now, after any rekey since it was handed out; a key kept beside the
+    # review's own (`KEY:try-seen`) goes with it.
+    def current(state, key)
+      moved = state['moved'] || {}
+      return moved[key] if moved.key?(key)
+      from = key.is_a?(String) && moved.keys.find { |old| key.start_with?("#{old}:") }
+      from ? moved[from] + key.delete_prefix(from) : key
+    end
 
     # The reviewer updated the review from the page: the agent is handed what changed, to comment on it.
     def code_updated(key, text)

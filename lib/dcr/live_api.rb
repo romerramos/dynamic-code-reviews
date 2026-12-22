@@ -51,10 +51,17 @@ module DCR
     attr_reader :state
 
     # Saved browser progress and display settings by storage key, for the served page to seed
-    # before the review script runs, so the server's copy wins over a stale browser one.
+    # before the review script runs, so the server's copy wins over a stale browser one; a save the
+    # browser could not send (marked dcr-unsent:KEY, see LiveTools.progressSync) is kept and sent instead.
     def progress
       carry_forward
-      blobs = @state.read['blobs'].dup
+      state = @state.read
+      blobs = state['blobs'].dup
+      # A browser that held a revision before it moved (State#rekey) gets the current copy under the
+      # old key too, so the stale one it kept is not taken for progress the server never had.
+      (state['moved'] || {}).each do |from, to|
+        blobs.keys.select { |name| name == to || name.start_with?("#{to}:") }.each { |name| blobs[from + name.delete_prefix(to)] ||= blobs[name] }
+      end
       saved = @settings.read
       blobs[Settings::KEY] = saved unless saved.empty?
       blobs
@@ -70,9 +77,9 @@ module DCR
       when ['GET', '/api/poll'] then [200, poll(key, Integer(query.fetch('since', '-1')))]
       when ['POST', '/api/state']
         input = json(body)
-        @state.save_blob(input['key'], input['blob'])
-        archive&.save(input['key'], input['blob'])
-        [200, {'ok' => true}]
+        merged = @state.save_blob(input['key'], input['blob'], input['base'])
+        archive&.save(input['key'], merged)
+        [200, {'ok' => true, 'blob' => merged}]
       when ['GET', '/api/emojis'] then [200, {'emojis' => Emojis.list}]
       when ['GET', '/api/settings'] then [200, @settings.read]
       when ['POST', '/api/settings'] then [200, @settings.write(json(body))]

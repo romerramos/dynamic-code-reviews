@@ -523,3 +523,40 @@ console.log('PASS the foot\'s list says how JevMyPR\'s board voted, whoever answ
   assert.equal(tools.tryMemory(storage, 'dynamic-review:other').seen(), null, 'what was seen is per review');
   console.log('PASS the dot shows what is new behind the icon and clears once the panel is seen');
 }
+{
+  // The server goes down while the reviewer resolves a comment, and the page is reloaded once it is
+  // back. The save is kept, said, retried, and after the reload sent built on the copy it came from,
+  // not on the server's older one, so the server applies the resolve instead of dropping it.
+  (async () => {
+    const items = new Map();
+    const storage = {getItem: name => items.has(name) ? items.get(name) : null, setItem: (name, value) => items.set(name, String(value)), removeItem: name => items.delete(name)};
+    const key = 'dynamic-review:abc:feature:2';
+    const server = {viewedFiles: ['a.rb'], resolvedComments: []};
+    let up = false;
+    const sent = [], said = [];
+    const send = async body => { if (!up) throw new Error('Failed to fetch'); sent.push(body); return {...body.blob, viewedFiles: [...body.blob.viewedFiles, 'elsewhere.rb']}; };
+    items.set(key, JSON.stringify(server));
+    const page = tools.progressSync({storage, seeded: {[key]: server}, send, failing: count => said.push(count), wait: 0, retry: 20});
+    items.set(key, JSON.stringify({...server, resolvedComments: ['c1']}));
+    page.save(key);
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.deepEqual(said, [1], 'a save that fails is said once');
+    assert.deepEqual(JSON.parse(items.get(`${page.UNSENT}${key}`)), {base: server}, 'a save that fails is marked with the copy it was built on');
+    // Reloaded once the server is back: the seed left the marked key alone (see test_live.rb).
+    up = true;
+    const adopted = [];
+    const reloaded = tools.progressSync({storage, seeded: {[key]: server, 'dynamic-review:abc:feature:1': {}}, send, adopt: (name, text) => adopted.push(name, text), failing: count => said.push(count)});
+    await reloaded.start([key, 'dynamic-review:abc:feature:1']);
+    assert.equal(sent.length, 1, 'only the unsent key goes out on load, not every copy this browser holds');
+    assert.deepEqual(sent[0], {key, blob: {...server, resolvedComments: ['c1']}, base: server}, 'the offline resolve is sent with the copy it was built on');
+    assert.equal(items.has(`${page.UNSENT}${key}`), false, 'an arrived save is no longer marked');
+    assert.deepEqual(adopted, [key, JSON.stringify({viewedFiles: ['a.rb', 'elsewhere.rb'], resolvedComments: ['c1']})], 'what was saved elsewhere is drawn');
+    // The first page's retry, still running, now finds the server: it says so, and builds on its own save.
+    await new Promise(resolve => setTimeout(resolve, 40));
+    assert.equal(said.at(-1), 0, 'the page says when its progress reaches the server again');
+    reloaded.save(key);
+    await reloaded.flush(key);
+    assert.deepEqual(sent.at(-1).base, JSON.parse(adopted[1]), 'the next save is built on the merged copy the page drew');
+    console.log('PASS a save made while the server is down is kept, said, retried and survives a reload');
+  })().catch(error => { console.error(error); process.exitCode = 1; });
+}

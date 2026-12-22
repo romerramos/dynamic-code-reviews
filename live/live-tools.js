@@ -631,7 +631,70 @@ globalThis.LiveTools = (() => {
     setSeen: marks => { try { storage.setItem(`${key}:try-seen`, JSON.stringify(marks)); } catch { /* this visit only */ } }
   });
 
-  return {tryPanelHTML, tryPinned, tryPress, tryNews, tryMemory, emojiToken, emojiMatches, escape, progressKey, allComments, sendText, drafts, statusText, statusModel, actionLabel, markdown, snippet, relativeTime, messagesHTML, unseen, agentModel, summary,
+  // --- the reviewer's progress, kept by the server ------------------------------------------------
+  // Each save names the copy it was built on (base): what the server seeded the page with, else this
+  // page's last save that arrived. The server applies only what changed since that copy (State.merge),
+  // so a tab, browser or device holding an older copy cannot put back what another one undid, nor undo
+  // what it did. Until a save is known to have arrived, storage marks it with its base: it is sent
+  // again every few seconds, and after a reload, and the page's seed does not write over it meanwhile.
+  const UNSENT = 'dcr-unsent:';
+  const progressSync = ({storage, seeded = {}, send, adopt = () => {}, failing = () => {}, wait = 400, retry = 5000}) => {
+    const bases = new Map(), timers = new Map(), queues = new Map(), down = new Set();
+    const read = name => { try { return storage.getItem(name); } catch { return null; } };
+    const marked = name => { try { return JSON.parse(read(UNSENT + name)); } catch { return null; } };
+    const base = name => bases.has(name) ? bases.get(name) : marked(name)?.base ?? seeded[name] ?? null;
+    const mark = (name, value) => { try { storage.setItem(UNSENT + name, JSON.stringify({base: value})); } catch { /* this visit only */ } };
+    const request = name => {
+      let blob;
+      try { blob = JSON.parse(read(name)); } catch { return null; }
+      return blob && typeof blob === 'object' && !Array.isArray(blob) ? {key: name, blob, base: base(name)} : null;
+    };
+    const later = (name, ms) => { clearTimeout(timers.get(name)); timers.set(name, setTimeout(() => flush(name), ms)); };
+    // One save of a key at a time, so each is built on the one before it.
+    const flush = name => {
+      clearTimeout(timers.get(name));
+      timers.delete(name);
+      const run = async () => {
+        const text = read(name), body = request(name);
+        if (!body) return;
+        let merged;
+        try { merged = await send(body); }
+        catch {
+          if (!down.has(name)) { down.add(name); failing(down.size); }
+          return later(name, retry);
+        }
+        bases.set(name, body.blob);
+        if (read(name) !== text) mark(name, body.blob); // changed meanwhile: its own save is on the way
+        else {
+          try { storage.removeItem(UNSENT + name); } catch { /* sent again next time, harmlessly */ }
+          const now = merged && JSON.stringify(merged);
+          if (now && now !== text) { bases.set(name, merged); adopt(name, now); }
+        }
+        if (down.delete(name)) failing(down.size);
+      };
+      const next = (queues.get(name) || Promise.resolve()).then(run);
+      queues.set(name, next);
+      return next;
+    };
+    return {
+      UNSENT,
+      save: name => { if (read(UNSENT + name) === null) mark(name, base(name)); later(name, wait); },
+      flush,
+      // On load: what an earlier visit could not send, and progress the server has never had.
+      start: names => Promise.all(names.filter(name => read(UNSENT + name) !== null || !(name in seeded)).map(flush)),
+      // Leaving: what is still waiting goes out once more. Its mark stays until a later visit knows it arrived.
+      leave: () => {
+        timers.forEach((timer, name) => {
+          clearTimeout(timer);
+          const body = request(name);
+          if (body) try { Promise.resolve(send(body, {keepalive: true})).catch(() => {}); } catch { /* sent next visit */ }
+        });
+        timers.clear();
+      }
+    };
+  };
+
+  return {progressSync, tryPanelHTML, tryPinned, tryPress, tryNews, tryMemory, emojiToken, emojiMatches, escape, progressKey, allComments, sendText, drafts, statusText, statusModel, actionLabel, markdown, snippet, relativeTime, messagesHTML, unseen, agentModel, summary,
     agentInfo, youName, personName, opinionMessages, modelHTML, verdictHTML, verdicts, closure, closureHTML, confirmed, closesItself, leftForGitHub, outcomeWord, outcomeSide: word => SIDES[word], OUTCOMES, commentAction, tally, tallyText, consensus, opinionsHTML, failedWhy, names, VERDICTS,
     activeAdversaries, agentStatus, modelOptionsHTML, effortLevels, effortOptionsHTML, chosenModel, chosenEffort, settle, adversaryPanelHTML, adversaryIntroHTML, jevBannerHTML};
 })();

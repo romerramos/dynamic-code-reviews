@@ -9,7 +9,7 @@
 <%- if served.workspace -%>
   <meta name="dcr-workspace" content="<%= h served.workspace %>">
 <%- end -%>
-  <script>(function(){try{var b=<%= script_json(served.progress) %>;Object.keys(b).forEach(function(k){localStorage.setItem(k,JSON.stringify(b[k]))})}catch(e){}})()</script>
+  <script>(function(){try{var b=<%= script_json(served.progress) %>;window.__DCR_SEEDED=b;Object.keys(b).forEach(function(k){if(localStorage.getItem('dcr-unsent:'+k)===null)localStorage.setItem(k,JSON.stringify(b[k]))})}catch(e){}})()</script>
 <%- end -%>
 <%- if export -%>
   <script>(function(){try{var d=<%= script_json(export) %>;if(d.progress&&!localStorage.getItem(d.key))localStorage.setItem(d.key,JSON.stringify(d.progress));window.__DCR_EXPORT=d}catch(e){}})()</script>

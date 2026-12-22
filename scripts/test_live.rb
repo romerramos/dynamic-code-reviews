@@ -193,6 +193,22 @@ Dir.mktmpdir('dcr-live-test') do |directory|
     assert(!File.read(File.join(series, 'current.html')).include?('mine-1'), 'The saved report file was modified')
     puts 'PASS saved progress is seeded before the review script and the report file stays unchanged'
 
+    # A reload after the server was down: the seed must not write the server's older copy over a save
+    # this browser could not send (marked dcr-unsent:KEY), and must hand the page what it seeded.
+    seed = page[%r{<script>(\(function\(\)\{try\{var b=.*?)</script>}, 1]
+    seed_check = <<~JS
+      const items = {'#{KEY}': '{"viewedFiles":["offline.rb"]}', 'dcr-unsent:#{KEY}': '{"base":{}}', 'dynamic-review:other:feature:1': 'stale'};
+      globalThis.window = globalThis;
+      globalThis.localStorage = {getItem: name => name in items ? items[name] : null, setItem: (name, value) => { items[name] = value; }};
+      #{seed}
+      console.log(JSON.stringify({kept: items['#{KEY}'], seeded: Object.keys(window.__DCR_SEEDED)}));
+    JS
+    out, status = Open3.capture2("node", "-e", seed_check)
+    seeded = JSON.parse(out)
+    assert(status.success? && seeded['kept'] == '{"viewedFiles":["offline.rb"]}', "The seed wrote over progress that was never sent: #{out}")
+    assert(seeded['seeded'].include?(KEY), "The page is not told what it was seeded with: #{out}")
+    puts 'PASS the seed keeps a save the server never got, and tells the page what it seeded'
+
     assert(json.call(request.call('GET', '/api/settings')) == {}, 'Fresh settings should be empty')
     saved = json.call(request.call('POST', '/api/settings', JSON.generate('colorMode' => 'dark', 'syntaxTheme' => 'github', 'ignoreWhitespace' => true, 'evil' => 'x', 'theme' => '<script>')))
     assert(saved == {'colorMode' => 'dark', 'syntaxTheme' => 'github', 'ignoreWhitespace' => true}, 'Unknown settings keys must be dropped')
@@ -513,3 +529,47 @@ Dir.mktmpdir('dcr-moved-key') do |series|
   assert(threads.keys == [after] && threads[after].dig('c2', 'delivery') == 'sent', "A send with the old key must land with the moved threads: #{threads.keys}")
 end
 puts 'PASS a page opened before its revision moved to another commit reads and sends where its threads went'
+
+# Two places hold the same review: a tab here and one on another origin, browser or device, whose
+# storage events never reach each other. Each save names the copy it was built on (base), so a tab
+# with an older copy that only scrolled cannot put back what the other resolved or marked viewed.
+Dir.mktmpdir('dcr-two-writers') do |series|
+  key = 'dynamic-review:abc123:feature:2'
+  seeded = {'viewedFiles' => %w[a.rb b.rb], 'resolvedComments' => ['c1'], 'personalComments' => [{'id' => 'mine-1', 'subject' => 'Why?'}], 'scroll' => {'top' => 0}}
+  api = DCR::LiveAPI.new(series)
+  DCR::State.new(series).save_blob(key, seeded)
+  save = ->(blob, base) { api.call('POST', '/api/state', -> { JSON.generate('key' => key, 'blob' => blob, 'base' => base) }) }
+  here = seeded.merge('resolvedComments' => %w[c1 c2 c3], 'viewedFiles' => %w[a.rb b.rb c.rb], 'personalComments' => seeded['personalComments'] + [{'id' => 'mine-2', 'subject' => 'And?'}])
+  save.call(here, seeded)
+  status, body = save.call(seeded.merge('scroll' => {'top' => 900}, 'viewedFiles' => %w[a.rb]), seeded) # the other place: scrolled, unmarked b.rb
+  saved = DCR::State.new(series).read['blobs'][key]
+  assert(saved['resolvedComments'] == %w[c1 c2 c3], "A stale tab put back fewer resolved comments: #{saved['resolvedComments']}")
+  assert(saved['viewedFiles'] == %w[a.rb c.rb], "Viewed marks must keep both places' changes: #{saved['viewedFiles']}")
+  assert(saved['personalComments'].map { |entry| entry['id'] } == %w[mine-1 mine-2] && saved['scroll'] == {'top' => 900}, "Own comments and the newest scroll must both stay: #{saved}")
+  assert(status == 200 && body['blob'] == saved, 'The save must answer with the merged progress, so the page can draw it')
+  save.call(here.merge('resolvedComments' => %w[c1 c3]), here) # reopened c2 where it was resolved
+  assert(DCR::State.new(series).read['blobs'][key]['resolvedComments'] == %w[c1 c3], 'Reopening a comment must still stick')
+end
+puts 'PASS a tab holding an older copy cannot undo what another place resolved or marked viewed'
+
+# A page opened before its revision moved saves under the old key, and so does what it keeps beside it
+# (KEY:try-seen). Both land with the moved review, the move takes them along, and a reload hands the
+# browser the current copy under the old key, so its stale one is never sent as progress.
+Dir.mktmpdir('dcr-moved-progress') do |series|
+  File.write(File.join(series, 'manifest.json'), JSON.generate('version' => 1, 'name' => 'feature', 'repo' => series, 'revisions' => [{'number' => 2, 'fingerprint' => 'def456'}]))
+  before, after = 'dynamic-review:abc123:feature:2', 'dynamic-review:def456:feature:2'
+  state = DCR::State.new(series)
+  state.save_blob(before, {'resolvedComments' => ['c1']})
+  state.save_blob("#{before}:try-seen", {'shots' => 1})
+  state.rekey(before, after)
+  blobs = state.read['blobs']
+  assert(blobs.keys.sort == [after, "#{after}:try-seen"], "The move left progress behind: #{blobs.keys}")
+  api = DCR::LiveAPI.new(series)
+  api.call('POST', '/api/state', -> { JSON.generate('key' => before, 'blob' => {'resolvedComments' => %w[c1 c2]}, 'base' => {'resolvedComments' => ['c1']}) })
+  api.call('POST', '/api/state', -> { JSON.generate('key' => "#{before}:try-seen", 'blob' => {'shots' => 2}, 'base' => {'shots' => 1}) })
+  blobs = state.read['blobs']
+  assert(blobs.keys.sort == [after, "#{after}:try-seen"] && blobs[after]['resolvedComments'] == %w[c1 c2] && blobs["#{after}:try-seen"] == {'shots' => 2}, "A save under the old key went where nobody reads it: #{blobs}")
+  seeded = api.progress
+  assert(seeded[before] == blobs[after] && seeded["#{before}:try-seen"] == blobs["#{after}:try-seen"], 'A reload must give the old key the current copy')
+end
+puts 'PASS progress saved under a moved key lands with the moved review, and the move takes what sits beside it'

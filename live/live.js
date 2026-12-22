@@ -69,22 +69,29 @@
   // Display settings belong to the reviewer, not to this review, so they have their own route.
   const settingsKey = 'dynamic-review:settings';
   const pushable = name => name !== settingsKey && /^dynamic-review:[A-Za-z0-9_.:-]{1,300}$/.test(name);
-  const timers = new Map();
-  const push = name => {
-    clearTimeout(timers.get(name));
-    timers.set(name, setTimeout(() => {
-      let blob;
-      try { blob = JSON.parse(localStorage.getItem(name)); } catch { return; }
-      if (blob && typeof blob === 'object' && !Array.isArray(blob)) api('/api/state', {key: name, blob}).catch(() => {});
-    }, 400));
-  };
-  // Leaving the page sends what is still waiting, or the next opening would start from an older place.
-  window.addEventListener('pagehide', () => {
-    timers.forEach((timer, name) => {
-      clearTimeout(timer);
-      try { fetch('/api/state', {method: 'POST', keepalive: true, headers: {'X-QA-Token': token, 'Content-Type': 'application/json'}, body: JSON.stringify({key: name, blob: JSON.parse(localStorage.getItem(name))})}).catch(() => {}); } catch { /* nothing valid to save */ }
-    });
+  // Each save is merged into what other tabs, browsers and devices saved (LiveTools.progressSync), and
+  // one that does not reach the server is kept, said, and sent again.
+  let unsaved = false;
+  const progress = tools.progressSync({
+    storage: localStorage,
+    seeded: globalThis.__DCR_SEEDED || {},
+    send: (body, options = {}) => options.keepalive
+      ? fetch('/api/state', {method: 'POST', keepalive: true, headers: {'X-QA-Token': token, 'Content-Type': 'application/json'}, body: JSON.stringify(body)})
+      : api('/api/state', body).then(data => data.blob),
+    // What the server merged in from elsewhere is drawn as another tab's save would be.
+    adopt: (name, text) => {
+      try { realSetItem.call(localStorage, name, text); } catch { return; }
+      window.dispatchEvent(new StorageEvent('storage', {key: name, newValue: text}));
+    },
+    failing: count => {
+      if (!!count === unsaved) return;
+      unsaved = !!count;
+      flash(unsaved ? 'Your progress is not reaching the review server. This browser keeps it and sends it when the server is back.' : 'Your progress is saved on the review server again.');
+      renderPanel();
+    }
   });
+  // Leaving the page sends what is still waiting, or the next opening would start from an older place.
+  window.addEventListener('pagehide', progress.leave);
   let settingsTimer;
   const pushSettings = () => {
     clearTimeout(settingsTimer);
@@ -97,11 +104,12 @@
   Storage.prototype.setItem = function (name, value) {
     realSetItem.call(this, name, value);
     if (this !== localStorage) return;
-    if (pushable(name)) push(name);
+    if (pushable(name)) progress.save(name);
     else if (name === settingsKey) pushSettings();
     if (name === key) progressChanged();
   };
-  try { Object.keys(localStorage).filter(pushable).forEach(push); } catch { /* storage unavailable */ }
+  // What an earlier visit could not send, and progress only this browser has.
+  try { progress.start(Object.keys(localStorage).filter(pushable)); } catch { /* storage unavailable */ }
 
   // A short confirmation, in the review's own toast.
   const flash = message => {
@@ -729,6 +737,7 @@
     const mine = comments().filter(comment => comment.personal).length;
     const parts = [];
     const onGitHub = Object.keys(ghData.posted || {}).length;
+    if (unsaved) parts.push('Progress not saved');
     if (!online) parts.push('Server stopped');
     else if (!mine && !summary.waiting && !summary.answered && !ghPendingIds().length && !onGitHub) parts.push(comments().some(comment => putAway(comment.id)) ? 'Nothing waiting' : 'No comments yet');
     else {
@@ -740,7 +749,7 @@
       if (ghPendingIds().length) parts.push(`${ghPendingIds().length} pending`);
     }
     set(panel.querySelector('.dcr-summary'), 'textContent', parts.join(' · '));
-    panel.querySelector('.dcr-foot-status .dcr-dot').dataset.tone = !online ? 'off' : summary.drafts ? 'work' : 'ok';
+    panel.querySelector('.dcr-foot-status .dcr-dot').dataset.tone = !online || unsaved ? 'off' : summary.drafts ? 'work' : 'ok';
     const current = review.history?.revision;
     const note = panel.querySelector('.dcr-note');
     if (newer()) set(note, 'innerHTML', latest > current ? `A newer revision (${latest}) was saved. <a href="/">Open it</a>` : 'This revision was saved again. <a href="/">Open it</a>');
