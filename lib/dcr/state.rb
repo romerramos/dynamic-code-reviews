@@ -76,13 +76,20 @@ module DCR
 
     # agent: who is listening (claude, codex, ...), so the page can say so by name; model and effort:
     # what it runs on, when it said, so the reader knows whose judgement they are reading.
-    def heartbeat(agent = nil, model = nil, effort = nil)
+    # since: when that wait started. One review has one listener: the wait that started last.
+    def heartbeat(agent = nil, model = nil, effort = nil, since: nil)
       FileUtils.mkdir_p(@directory)
-      File.write(File.join(@directory, LISTENING), [Time.now.to_f, agent || '-', model || '-', effort || '-'].join(' '), perm: 0o600)
+      File.write(File.join(@directory, LISTENING), [Time.now.to_f, agent || '-', model || '-', effort || '-', since || '-'].join(' '), perm: 0o600)
     end
 
-    def clear_heartbeat
-      File.unlink(File.join(@directory, LISTENING))
+    # A wait started after `since` is listening now, so the older one must stop reading messages.
+    def superseded?(since) = listening_fields[3].to_f > since
+
+    # Removes the heartbeat only when it is this wait's, never a newer listener's.
+    def clear_heartbeat(since = nil)
+      path = File.join(@directory, LISTENING)
+      owner = File.read(path).split[4]
+      File.unlink(path) if since.nil? || owner.nil? || owner == '-' || owner.to_f == since
     rescue Errno::ENOENT
       nil
     end

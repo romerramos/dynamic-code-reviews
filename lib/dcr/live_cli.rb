@@ -179,15 +179,22 @@ module DCR
     # is killed between printing and acknowledging leaves the messages queued, so the next
     # one prints them again rather than losing them.
     def wait(state, options)
-      wait_for(state, options)
+      since = Time.now.to_f
+      wait_for(state, options, since)
     ensure
-      state.clear_heartbeat
+      state.clear_heartbeat(since)
     end
 
-    def wait_for(state, options)
+    def wait_for(state, options, since = Time.now.to_f)
       deadline = options[:timeout] && Time.now + options[:timeout]
       loop do
-        state.heartbeat(agent(options), options[:model], options[:effort]) # tells the open page that something, who, and on what, is listening
+        # A newer wait, often another agent the reviewer switched to, owns the review now.
+        if state.superseded?(since)
+          newer = Agents.name(state.listener || 'agent')
+          puts options[:json] ? JSON.generate('superseded' => state.listener) : "#{newer} is listening to this review now, so this wait stopped. Don't run `dcr wait` again."
+          return
+        end
+        state.heartbeat(agent(options), options[:model], options[:effort], since: since) # tells the open page that something, who, and on what, is listening
         pending = state.pending
         unless pending.empty?
           puts options[:json] ? JSON.pretty_generate('instructions' => REPLY_ONLY, 'entries' => pending) : render(pending, flags(options))

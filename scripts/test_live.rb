@@ -363,6 +363,28 @@ Dir.mktmpdir('dcr-progress') do |repo|
 end
 puts 'progress: kept outside the series folder, and viewed files carry to a revision where they did not change'
 
+require 'stringio'
+# One review has one listener. After a switch from Codex to Claude, the older wait stops before
+# reading anything the reviewer sends, and leaves the newer heartbeat in place.
+require_relative '../lib/dcr/live_cli'
+Dir.mktmpdir('dcr-listener') do |series|
+  state = DCR::State.new(series)
+  state.heartbeat('claude', 'claude-opus-5-5', 'high', since: Time.now.to_f + 60)
+  state.send_items('dynamic-review:abc123:feature:1', [{'id' => 'c1', 'text' => 'For the new agent'}])
+  said = StringIO.new
+  $stdout = said
+  DCR::LiveCLI.wait(state, {agent: 'codex', timeout: 2})
+  $stdout = STDOUT
+  assert(said.string.include?('Claude is listening to this review now') && !said.string.include?('For the new agent'), "An older wait must stop without taking the message: #{said.string}")
+  assert(state.listener == 'claude' && state.pending.length == 1, 'The newer listener keeps its heartbeat and the message')
+  state.heartbeat('codex', nil, nil, since: 1)
+  $stdout = StringIO.new
+  DCR::LiveCLI.wait(state, {agent: 'claude', timeout: 0.1})
+  $stdout = STDOUT
+  assert(state.pending.empty?, 'A newer wait takes over from an older one and reads the message')
+  puts 'PASS a newer wait takes over the review and the older one stops'
+end
+
 # Whose judgement it is: the listener, its replies and comments carry the model it said it runs on.
 require_relative '../lib/dcr/live_cli'
 Dir.mktmpdir('dcr-model') do |series|
