@@ -470,7 +470,7 @@
       if (at && word && at.dataset.state !== word) at.dataset.state = word;
     });
   };
-  // A comment on changed code that every agent agrees is dealt with resolves itself, once, and so
+  // A review comment that every agent agrees is dealt with resolves itself, once, and so
   // does one sent to GitHub or added to the GitHub review: the reader who reopens it keeps it open.
   const autoKey = `dcr-auto:${key}`;
   let autoResolved = new Set();

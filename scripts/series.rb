@@ -891,7 +891,10 @@ module ReviewSeries
       lost = (outdated + own.map { |comment| comment.merge('reader' => true) }).map do |comment|
         comment.slice('id', 'label', 'decoration', 'subject', 'discussion', 'agent', 'outdated', 'reader').merge('patch' => patches[comment.dig('outdated', 'path')], 'opinions' => opinions(threads[comment['id']])).compact
       end
-      {'status' => 'updated', 'outdated_comments' => lost, 'revision' => entry['number'] + 1, 'previous_revision' => entry['number'], 'summary' => summary, 'base' => history['base'],
+      # The rest of the open ones: a change elsewhere may have dealt with them without touching their lines.
+      settled = Array(kept_state.dig('blobs', key.call(entry['number'] + 1, current['fingerprint']), 'resolvedComments'))
+      open = review['comments'].select { |comment| placed.include?(comment['id']) && !settled.include?(comment['id']) }.map { |comment| comment.slice('id', 'label', 'subject', 'discussion') }
+      {'status' => 'updated', 'outdated_comments' => lost, 'open_comments' => open, 'revision' => entry['number'] + 1, 'previous_revision' => entry['number'], 'summary' => summary, 'base' => history['base'],
        'key' => key.call(entry['number'] + 1, current['fingerprint']),
        'files' => changed.map { |file| file.slice('path', 'state') }, 'outdated' => outdated.map { |comment| comment['id'] },
        'screenshots_dropped' => dropped.map { |shot| shot.slice('id', 'title', 'page', 'comment_id') },
@@ -966,6 +969,8 @@ module ReviewSeries
               patch.empty? ? nil : "What changed in #{was['path']} since revision #{was['revision']}:\n#{patch.first(OUTDATED_LINES).join.chomp}#{"\n(#{patch.length - OUTDATED_LINES} more lines: read the file)" if patch.length > OUTDATED_LINES}",
               Array(comment['opinions']).empty? ? nil : "What other agents said of it:\n#{comment['opinions'].join("\n")}"].compact.join("\n\n")
     end
+    open = Array(result['open_comments'])
+    out << "STILL OPEN, on lines that did not change. If this update dealt with one anyway, say so with `dcr reply --outcome`; leave the others alone:\n#{open.map { |comment| "- #{comment['id']}: #{[comment['label'], comment['subject']].compact.join(': ')}. #{comment['discussion'].to_s.gsub(/\s+/, ' ').strip[0, 300]}" }.join("\n")}" if open.any?
     gone = Array(result['screenshots_dropped'])
     out << "Screenshots dropped because their files changed; take the ones still worth showing again and post them with `dcr screenshot`:\n#{gone.map { |shot| "- #{shot['id']}: #{shot['title']}#{" (#{shot['page']})" if shot['page']}" }.join("\n")}" if gone.any?
     left = BRIEF_LINES

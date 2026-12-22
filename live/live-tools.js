@@ -99,11 +99,11 @@ globalThis.LiveTools = (() => {
     const checks = closing?.rows.slice(1) || [];
     return closing?.state === 'settled' && checks.length > 0 && checks.every(row => SIDES[row.word] === 'dealt');
   }
-  // A review comment closes by itself once its code changed and every agent confirms it is dealt
-  // with: an update changed its lines (outdated), or the agent fixed it on request, which may
-  // leave the commented lines as they were.
+  // A review comment closes by itself once every agent confirms it is dealt with, whatever dealt
+  // with it: a change to its own lines, a fix asked for on it, or the fix of another comment, which
+  // leaves no mark on this one. The reader's own comments are theirs to close.
   function closesItself(comment, thread) {
-    return !comment.personal && (!!comment.outdated || thread?.fix?.state === 'done') && confirmed(thread);
+    return !comment.personal && confirmed(thread);
   }
   // A comment sent to GitHub, or waiting in the reader's GitHub review, is done with here: what comes
   // back from GitHub is the one to follow. A comment that came from GitHub stays open: answering it

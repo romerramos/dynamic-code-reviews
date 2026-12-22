@@ -287,7 +287,7 @@ commands. Everything runs as `<skill>/bin/dcr <command>`, with Ruby 3.1+ (under 
 | `serve [--share] [--app <url>]` | Serve a review live: conversation, previews, the running app, tailnet sharing. `--app` defaults to the app the checkout's workspace marker names (see Workspace names); `--without-app '<why>'` says the change needs no app. |
 | `focus` / `link` | Bring the review's browser tab to the front; print its local and tailnet addresses. |
 | `comment` | Post a review comment to a review in progress. With `"follows"`, it takes up an outdated comment on the new lines. |
-| `reply --outcome` | After the code changed, say what became of a comment: `addressed`, `still-applies` or `not-relevant`. The adversaries then check it on their own. |
+| `reply --outcome` | After the code changed, say what became of a comment: `addressed`, `still-applies` or `not-relevant`. The adversaries then check it on their own, and a review comment they all agree is dealt with resolves itself, even when another comment's fix did it. |
 | `wait` / `reply` / `comments` | Receive the reviewer's messages, answer a thread, list threads. |
 | `preview submit` / `preview fail` | Answer a template preview request. |
 | `record` / `evidence attach` | Record and attach visual QA evidence. |

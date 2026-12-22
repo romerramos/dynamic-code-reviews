@@ -231,7 +231,8 @@ assert.match(tools.closureHTML({...agreed, outcome:{verdict:'addressed', revisio
 assert.equal(tools.confirmed(agreed), true, 'dealt with and every check agrees: it closes by itself');
 assert.equal(tools.closesItself({id:'c-1', outdated:true}, agreed), true, 'an update changed its lines and every check agrees: it closes by itself');
 assert.equal(tools.closesItself({id:'c-1'}, {...agreed, fix:{state:'done'}}), true, 'so does a comment fixed on request whose own lines did not change');
-assert.equal(tools.closesItself({id:'c-1'}, agreed), false, 'a comment whose code did not change stays open');
+assert.equal(tools.closesItself({id:'c-1'}, agreed), true, 'and one that the fix of another comment dealt with');
+assert.equal(tools.closesItself({id:'c-1'}, differing), false, 'one the agents differ on stays open');
 assert.equal(tools.closesItself({id:'c-1', personal:true, outdated:true}, agreed), false, 'the reader\'s own comment is theirs to close');
 assert.equal(tools.leftForGitHub({id:'c-1'}, {pending:{'c-1':'now'}}), true, 'a comment waiting in the GitHub review is out of the way');
 assert.equal(tools.leftForGitHub({id:'c-1', personal:true}, {posted:{'c-1':{url:'u'}}}), true, 'so is one posted, whoever wrote it');

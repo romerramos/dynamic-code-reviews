@@ -757,7 +757,7 @@ module SeriesChecks
           new_key = DCR::State.review_key(DynamicReviews.extract(File.join(series, 'current.html'))['snapshot']['fingerprint'], 'live', 3)
           assert(state.read.dig('threads', new_key, 'extra-note').values_at('delivery', 'live') == ['sent', true], 'Fix this did not reach the agent on the revision the update saved')
           asked = DCR::LiveCLI.render(state.pending.last(1), '--repo r --name s')
-          assert(asked.start_with?('FIX REQUEST.') && asked.include?('Use a named constant.') && asked.include?('dcr sync --repo r --name s') && asked.include?("--outcome addressed extra-note") && !asked.include?('REPLY ONLY') && asked.include?('No commits'), "dcr wait must hand over a fix as a task that changes code:\n#{asked}")
+          assert(asked.start_with?('FIX REQUEST.') && asked.include?('Use a named constant.') && asked.include?('dcr sync --repo r --name s') && asked.include?("--outcome addressed extra-note") && asked.include?('STILL OPEN') && !asked.include?('REPLY ONLY') && asked.include?('No commits'), "dcr wait must hand over a fix as a task that changes code:\n#{asked}")
           busy = fix.call('value-note')
           assert(busy[0] == 400 && busy[1]['error'].include?('One fix at a time'), "A second fix started while one was running: #{busy}")
           outcome.call('extra-note', 'addressed')
@@ -841,10 +841,14 @@ module SeriesChecks
           assert(second['review']['qa']['flows'].first['screenshot_id'] == 'on-note', 'The clip did not take the place of its comment\'s screenshot')
           # An update keeps a screenshot while none of its files changed.
           File.write(File.join(root, 'extra.rb'), "EXTRA = 1\n")
-          assert(ReviewSeries.sync(repo: root, name: 'shots')['screenshots_dropped'].empty?, 'An update dropped screenshots of files that did not change')
+          elsewhere = ReviewSeries.sync(repo: root, name: 'shots')
+          assert(elsewhere['screenshots_dropped'].empty?, 'An update dropped screenshots of files that did not change')
+          # The change may have dealt with a comment on lines it did not touch, so the open ones are listed.
+          assert(ReviewSeries.sync_brief(elsewhere).match?(/STILL OPEN.*^- value-note: /m), 'The agent was not told which comments are still open')
           assert(DynamicReviews.extract(File.join(series, 'current.html'))['review']['screenshots'].map { |shot| shot['id'] } == %w[on-note home], 'An update lost screenshots of files that did not change')
           File.write(File.join(root, 'sample.rb'), "class Sample\n  def value\n    3\n  end\nend\n")
           result = ReviewSeries.sync(repo: root, name: 'shots')
+          assert(!ReviewSeries.sync_brief(result).include?('STILL OPEN'), 'An outdated comment was listed as still on its lines')
           assert(result['screenshots_dropped'].map { |shot| shot['id'] } == %w[on-note home] && result['summary'].include?('2 screenshots of changed files were dropped'), 'An update kept screenshots of code that changed')
           assert(!DynamicReviews.extract(File.join(series, 'current.html'))['review'].key?('screenshots') && ReviewSeries.sync_brief(result).include?('- home: The home page (/)'), 'The dropped screenshots were not handed over')
           # A second, different capture of a page it already shows gets a heads-up; the same file again does not.
