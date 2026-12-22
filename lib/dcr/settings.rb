@@ -46,12 +46,28 @@ module DCR
     # The agents that check this reviewer's reviews, in order: [{agent, model, effort}], where a nil
     # model or effort is the CLI's own setting. Empty means none. Set from the review page, kept
     # here so every review on this computer uses them; the page's display settings never carry them.
-    def adversaries = adversary_list(saved['adversaries'])
+    def adversary_preferences
+      data = saved
+      list = adversary_list(data['adversaries'])
+      {'adversaries' => list, 'enabled' => data.fetch('adversariesEnabled', list.any?),
+       'mains' => data.fetch('adversaryMains', {}), 'removed' => adversary_list(data['removedAdversaries'])}
+    end
+
+    def adversaries
+      preferences = adversary_preferences
+      preferences['enabled'] ? preferences['adversaries'] : []
+    end
 
     # Saving them, even as none, is the reviewer's decision: the page stops introducing them.
-    def save_adversaries(list)
-      raise ArgumentError, 'Adversaries must be a list' unless list.is_a?(Array)
-      store(read, adversary_list(list, strict: true), decided: true)
+    def save_adversaries(list, enabled: true, mains: {})
+      list = adversary_list(list, strict: true)
+      raise ArgumentError, 'Expected true or false' unless [true, false].include?(enabled)
+      raise ArgumentError, 'Invalid main adversary' unless mains.is_a?(Hash) && mains.all? { |author, main| [author, main].all? { |slug| slug.is_a?(String) && slug.match?(AGENT) } }
+      before = adversary_preferences
+      active = list.map { |entry| entry['agent'] }
+      removed = (before['adversaries'] + before['removed']).reject { |entry| active.include?(entry['agent']) }
+      store(read, reviewers: {'adversaries' => list, 'adversariesDecided' => true, 'adversariesEnabled' => enabled,
+                             'adversaryMains' => mains, 'removedAdversaries' => removed})
       adversaries
     end
 
@@ -106,10 +122,23 @@ module DCR
       level
     end
 
-    private
-
+    AGENT = /\A[a-z0-9][a-z0-9-]{0,29}\z/
     MODEL = %r{\A[\w.:/@#+-]{1,120}\z}
     EFFORT = /\A[a-z]{2,12}\z/
+
+    def adversary_list(list, strict: false)
+      raise ArgumentError, 'Adversaries must be a list' if strict && !list.is_a?(Array)
+      return [] unless list.is_a?(Array)
+      list.each_with_object([]) do |entry, out|
+        agent = entry['agent'].to_s if entry.is_a?(Hash)
+        model, effort = entry.values_at('model', 'effort').map { |value| value.to_s.strip.empty? ? nil : value.to_s.strip } if agent
+        valid = agent&.match?(AGENT) && (model.nil? || model.match?(MODEL)) && (effort.nil? || effort.match?(EFFORT)) && out.none? { |seen| seen['agent'] == agent }
+        raise ArgumentError, 'Invalid adversary' if strict && !valid
+        out << {'agent' => agent, 'model' => model, 'effort' => effort} if valid
+      end.first(20)
+    end
+
+    private
 
     def saved
       return {} unless File.file?(@path)
@@ -120,9 +149,10 @@ module DCR
     end
 
     # The page writes display settings and adversaries separately; each write keeps the other.
-    def store(display, adversaries = self.adversaries, decided: adversaries_decided?, jevmypr: jevmypr_choices, voice: github_voice, emojis: github_emojis, lens: review_lens, effort: saved['reviewEffort'])
-      merged = adversaries.empty? ? display : display.merge('adversaries' => adversaries)
-      merged = merged.merge('adversariesDecided' => true) if decided
+    REVIEWER_KEYS = %w[adversaries adversariesDecided adversariesEnabled adversaryMains removedAdversaries].freeze
+
+    def store(display, reviewers: saved.slice(*REVIEWER_KEYS), jevmypr: jevmypr_choices, voice: github_voice, emojis: github_emojis, lens: review_lens, effort: saved['reviewEffort'])
+      merged = display.merge(reviewers)
       merged = merged.merge('jevmypr' => jevmypr) unless jevmypr.empty?
       merged = merged.merge('githubVoice' => voice) if voice
       merged = merged.merge('githubEmojis' => emojis) if emojis
@@ -138,17 +168,6 @@ module DCR
     end
 
     def jevmypr_choices = saved['jevmypr'].is_a?(Hash) ? saved['jevmypr'] : {}
-
-    def adversary_list(list, strict: false)
-      return [] unless list.is_a?(Array)
-      list.each_with_object([]) do |entry, out|
-        agent = entry['agent'].to_s if entry.is_a?(Hash)
-        model, effort = entry.values_at('model', 'effort').map { |value| value.to_s.strip.empty? ? nil : value.to_s.strip } if agent
-        valid = agent&.match?(/\A[a-z0-9][a-z0-9-]{0,29}\z/) && (model.nil? || model.match?(MODEL)) && (effort.nil? || effort.match?(EFFORT)) && out.none? { |seen| seen['agent'] == agent }
-        raise ArgumentError, "Invalid adversary: #{entry.inspect[0, 120]}" if strict && !valid
-        out << {'agent' => agent, 'model' => model, 'effort' => effort} if valid
-      end.first(20)
-    end
 
     def clean(input)
       return {} unless input.is_a?(Hash)

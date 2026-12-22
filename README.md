@@ -325,19 +325,22 @@ References: [review JSON](references/report-schema.md), [incremental reviews](re
   and `Recorder` (the recorder page, its command queue and uploads). A handler maps a request to a
   response and never touches sockets; `LiveAPI` maps the JSON routes to changes in the series state.
 - **Agents** are named on everything they write (`lib/dcr/agents.rb`): who posted a comment and who
-  replied. **Adversaries** are other agent CLIs the reviewer chooses in the review page's agent card,
-  each on a model and effort the CLI lists (`lib/dcr/agent_catalog.rb`); none is on until chosen, and
-  the choice is kept in `~/.config/dcr/settings.json` for every review on that computer. Until the
-  reviewer has chosen some or chosen none, the page opens with an introduction that explains them
-  and offers both. A comment the
-  agent posts with `dcr comment` is checked by them in the background (`lib/dcr/second_opinion.rb`):
-  the first answers in the conversation, the others are kept as opinions beside it. The reviewer's
-  own question asks them too only when its **+** is ticked: each answers on its own, a short answer
-  and then details, and once the review's agent has answered, the first adversary compares the
-  answers by letter, not by name, and says how far each agrees with it. Claude, Codex, Grok,
+  replied. **Adversaries** are agent CLIs the reviewer chooses in Agents. Choose a model and,
+  where supported, an effort per provider. These defaults live in `~/.config/dcr/settings.json`.
+  Switching the review agent automatically leaves its own default out. To include a second reviewer
+  from that provider, add a different model or effort for this review only. **Main** chooses who
+  replies in the thread, remembered separately for each review agent. The others give second
+  opinions. Remove a provider with **×** and restore it with **Add adversary**, or turn off the
+  whole panel without losing your choices.
+  While enabled, every eligible adversary checks each new agent comment (including ones in review
+  JSON) and each reported outcome in the background (`lib/dcr/second_opinion.rb`). For an older
+  comment with no checks, use **Ask** in its thread to start them. A reviewer's
+  own question goes to them only when its **+** is ticked. Each answers independently. Once the
+  review agent answers, the main adversary compares the answers by letter and says how far each
+  agrees with it. Claude, Codex, Grok,
   Gemini, Antigravity (`agy`, through a reading-only agent of its own) and opencode CLIs are asked
-  headless and read-only, and may look things up on the web; an agent checks the review it runs only
-  on a model the reviewer named. When the review kept a read of its pull request (`dcr context
+  headless and read-only, and may look things up on the web. When the review kept a read of
+  its pull request (`dcr context
   --name`), each question also says, in a few lines, what was already said near the comment: its
   file's threads, the stack and what the author planned or deferred, with agent session links and
   secrets removed, since it goes to another company's agent.

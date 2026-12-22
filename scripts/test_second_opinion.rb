@@ -47,7 +47,8 @@ with_agents('codex' => 'exit 0', 'grok' => 'exit 0', 'claude' => 'exit 0', 'agy'
   assert(DCR::Agents.panel('claude', chosen).map { |entry| entry['agent'] } == %w[grok codex], 'The chosen adversaries answer in their order; one not installed is left out, and so is the author')
   assert(DCR::Agents.panel('claude', chosen + [{'agent' => 'antigravity'}]).last['agent'] == 'antigravity', 'Antigravity is found by its `agy` command')
   on_opus = chosen.map { |entry| entry['agent'] == 'claude' ? entry.merge('model' => 'opus') : entry }
-  assert(DCR::Agents.panel('claude', on_opus).map { |entry| entry['agent'] } == %w[grok codex claude], 'An agent checks its own comments only on a model the reviewer named')
+  assert(DCR::Agents.panel('claude', on_opus, main: 'codex').map { |entry| entry['agent'] } == %w[codex grok], 'The chosen main adversary leads and the author’s saved default stays out')
+  assert(DCR::Agents.panel('codex', on_opus).last == on_opus[2], 'Switching authors brings back the previous provider on its chosen model')
 end
 puts 'PASS the chosen adversaries answer in their order, never the author on its own settings'
 
@@ -169,9 +170,11 @@ Dir.mktmpdir('dcr-opinions') do |series|
     raise ArgumentError, 'Grok did not answer (exit 1)' if agent == 'grok'
     "Disagree\nTen is the documented retry limit."
   end
-  DCR::Settings.new.save_adversaries([{'agent' => 'codex', 'model' => 'gpt-x', 'effort' => 'low'}, {'agent' => 'grok'}])
+  DCR::Settings.new.save_adversaries([{'agent' => 'grok'}, {'agent' => 'codex', 'model' => 'gpt-x', 'effort' => 'low'}], mains: {'claude' => 'codex'})
   with_agents('codex' => 'exit 0', 'grok' => 'exit 0') do
-    result = DCR::SecondOpinion.run(series_dir: series, comment_ids: ['c1'], author: 'claude', ask: ask)
+    check = -> { DCR::SecondOpinion.run(series_dir: series, key: key, comment_ids: ['c1'], author: 'codex', initial: true, ask: ask) }
+    result = check.call
+    assert(check.call.empty?, 'Starting checks on the same comment twice does not spend another round')
     assert(result == {'c1' => {'codex' => 'disagree', 'grok' => 'failed: Grok did not answer (exit 1)'}}, "The run reports each agent: #{result}")
   end
   questions = Array.new(asked.size) { asked.pop }
@@ -267,6 +270,7 @@ Dir.mktmpdir('dcr-carried') do |series|
   first, second = [1, 2].map { |number| DCR::State.review_key('f00d', 'job', number) }
   state.post_comments(first, [comment.merge('agent' => 'claude')])
   state.await_opinions(first, 'c1', 'codex', ['grok'])
+  assert(!state.await_opinions(first, 'c1', 'grok', initial: true), 'A click while the check is starting cannot replace the main adversary')
   assert(Time.now - Time.parse(state.read.dig('threads', first, 'c1', 'asked_at')) < 60, 'The page is told when the agents were asked, to show a wait that outlived them')
   state.carry_forward('job', [{'number' => 1, 'fingerprint' => 'f00d'}, {'number' => 2, 'fingerprint' => 'f00d'}])
   state.add_opinion(first, 'c1', 'codex', "Agree\nIt is bounded.", verdict: 'agree', adversary: true)
@@ -459,6 +463,27 @@ Dir.mktmpdir('dcr-api') do |series|
   status, saved = api.call('POST', '/api/agents', body.call('adversaries' => [{'agent' => 'codex', 'effort' => 'high'}]))
   assert(status == 200 && saved['adversaries'] == [{'agent' => 'codex', 'model' => nil, 'effort' => 'high'}] && api.call('GET', '/api/adversaries', nil)[1].values_at('adversaries', 'decided') == [saved['adversaries'], true], 'The page saves the adversaries, and that they were chosen')
   assert(api.call('POST', '/api/agents', body.call('adversaries' => [{'agent' => '../x'}]))[0] == 400, 'An invalid adversary is refused')
+  api.state.heartbeat('codex', 'astra', 'high')
+  author = {'agent' => 'codex', 'model' => 'astra', 'effort' => 'high'}
+  extra = author.merge('effort' => 'medium')
+  pool = [author, {'agent' => 'claude', 'model' => 'opus'}]
+  choices = {'adversaries' => pool, 'mains' => {'codex' => 'codex'}, 'extras' => [extra]}
+  assert(api.call('POST', '/api/agents', body.call(choices.merge('extras' => [author])))[0] == 400, 'A duplicate of the author is refused')
+  assert(api.call('POST', '/api/agents', body.call(choices))[0] == 200, 'A different effort can be the main adversary for this review')
+  with_agents('codex' => 'exit 0', 'claude' => 'exit 0') do
+    panel = ->(state, identity) { DCR::SecondOpinion.panel(state, 'codex', identity, settings: settings) }
+    assert(panel.call(api.state, author).first == extra, 'The same provider answers on the explicitly chosen effort')
+    assert(panel.call(api.state, extra).map { |item| item['agent'] } == ['claude'], 'After an author model change the identical reviewer stays out')
+    other = DCR::State.new(File.join(series, 'another-review'))
+    assert(panel.call(other, author).map { |item| item['agent'] } == ['claude'], 'The second reviewer belongs only to this series')
+    api.call('POST', '/api/agents', body.call(choices.merge('enabled' => false)))
+    settings.write('colorMode' => 'dark')
+    assert(panel.call(api.state, author).empty? && settings.adversaries.empty?, 'Turning checks off also stops the extra reviewer')
+    stored = api.call('GET', '/api/adversaries', nil)[1]
+    assert(stored['adversaries'].size == 2 && stored['mains'] == choices['mains'] && stored['extras'] == [extra], 'Pausing keeps the choices across settings changes')
+    api.call('POST', '/api/agents', body.call('adversaries' => [author]))
+    assert(settings.adversary_preferences['removed'].first['model'] == 'opus', 'A removed provider retains its model for adding back')
+  end
   api.call('POST', '/api/send', body.call('key' => key, 'items' => [{'id' => 'mine-1', 'text' => 'Why ten?'}]))
   assert(asked.empty?, 'Without the tick, only the review\'s agent is asked')
   api.call('POST', '/api/send', body.call('key' => key, 'items' => [{'id' => 'mine-2', 'text' => 'Why five?'}], 'adversaries' => true))

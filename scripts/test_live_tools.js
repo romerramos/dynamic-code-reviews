@@ -200,7 +200,7 @@ const debated = {delivery:'draft', live:false, adversary:'codex', waiting_on:['g
   messages:[{id:'m1', author:'agent', agent:'codex', role:'adversary', verdict:'disagree', body:'The cap is already enforced in `limit`.', at:'2026-10-09T10:00:00Z'}],
   opinions:{grok:{id:'o1', body:'Looks right to me.', verdict:'agree', at:'2026-10-09T10:01:00Z'}, claude:{error:'Claude took longer than 5 minutes'}}};
 const thread = tools.messagesHTML(debated, {seen:new Set(['m1'])});
-assert.match(thread, /<strong>Codex<\/strong><span class="dcr-verdict dcr-v-disagree">.*Disagrees<\/span><span class="dcr-role">second reviewer<\/span>/s, 'the second reviewer is named, shows its verdict, then its role in plain text');
+assert.match(thread, /<strong>Codex<\/strong><span class="dcr-verdict dcr-v-disagree">.*Disagrees<\/span><span class="dcr-role">main adversary<\/span>/s, 'the second reviewer is named, shows its verdict, then its role in plain text');
 assert.match(thread, /dcr-adversary dcr-v-disagree/);
 assert.match(tools.messagesHTML({messages:[{id:'r1', author:'agent', body:'ok'}]}, {agent:'claude'}), /<strong>Claude<\/strong>/, 'an unnamed reply takes the listening agent');
 assert.deepEqual(tools.tally(debated), {total:2, agree:1, mostly:0, partly:0, disagree:1});
@@ -302,8 +302,17 @@ console.log('PASS agents are named with their marks; the second reviewer joins t
 // Adversaries: the agent card and the + on a question.
 const chosen = [{agent:'codex', model:null, effort:null}, {agent:'claude', model:null, effort:null}, {agent:'opencode', model:'opencode/big-pickle', effort:null}];
 assert.deepEqual(tools.activeAdversaries(chosen, 'claude').map(entry => entry.agent), ['codex', 'opencode'], 'the agent running the review is left out on its own settings');
-assert.deepEqual(tools.activeAdversaries([{agent:'claude', model:'opus'}], 'claude').map(entry => entry.agent), ['claude'], 'and kept on a model the reviewer named');
+const secondClaude = {agent:'claude', model:'opus', effort:'medium'};
+const pool = [secondClaude, {agent:'codex'}, {agent:'grok'}];
+const preferences = {mains:{claude:'grok'}, identity:{model:'opus',effort:'high'}};
+assert.deepEqual(tools.activeAdversaries(pool, 'claude', null, preferences).map(entry => entry.agent), ['grok','codex'], 'the chosen main takes the thread and the author’s default stays out');
+assert.deepEqual(tools.activeAdversaries(pool, 'codex', null, preferences), [secondClaude, pool[2]], 'switching authors brings back Claude with its preferences');
+assert.equal(tools.activeAdversaries(pool, 'claude', null, {...preferences, extras:[secondClaude]}).at(-1), secondClaude, 'a different effort can join explicitly');
+assert.equal(tools.activeAdversaries(pool, 'claude', null, {...preferences, identity:secondClaude, extras:[secondClaude]}).length, 2, 'the second reviewer sits out if the author switches to its exact setup');
 assert.deepEqual(tools.activeAdversaries(chosen, 'claude', [{slug:'codex', installed:false}, {slug:'opencode', installed:true}]).map(entry => entry.agent), ['opencode'], 'only an installed agent is asked');
+const missingCheck = thread => tools.missingCheckHTML({agent:'claude'}, thread, {...preferences, adversaries:pool}, null, 'codex');
+assert.match(missingCheck(null), /Ask Grok and Codex/, 'an unchecked comment uses its writer even when another agent is listening');
+assert.equal(missingCheck({adversary:'grok'}), '', 'a check that already started cannot be started a second time');
 const many = UI.AvatarStack(['codex', 'grok', 'gemini', 'antigravity', 'opencode'], {max: 3});
 assert.equal((many.match(/data-agent=/g) || []).length, 2, 'past the few that fit, the marks give way to a count');
 assert.match(many, /ui-avatar-more">\+3</, 'every adversary is counted, however many');
@@ -323,14 +332,13 @@ assert.deepEqual(tools.effortLevels(codex, null), ['low', 'high', 'medium', 'xhi
 assert.equal(tools.effortOptionsHTML(opencode, 'opencode/big-pickle', null), '', 'no effort to choose when the CLI takes none');
 const catalog = [{slug:'claude', name:'Claude', installed:true, ready:true}, codex, opencode, {slug:'gemini', name:'Gemini', installed:false}];
 const panel = tools.adversaryPanelHTML({catalog, adversaries:[{agent:'opencode', model:'opencode/big-pickle', effort:null}, {agent:'codex', model:null, effort:'high'}], author:'claude', now: noon});
-assert.deepEqual([...panel.matchAll(/data-agent="(\w+)"><label/g)].map(match => match[1]), ['claude', 'codex', 'opencode'], 'rows keep their place, whatever is on');
-assert.match(panel, /2 on/);
-assert.match(panel, /Runs this review: it checks itself only on a model you pick/, 'the running agent says why it is different');
-assert.match(panel, /opencode answers in each comment's conversation; Codex weighs in beside it/, 'one line says the order');
+assert.match(panel, /opencode.*is the main adversary.*Codex gives a second opinion/s);
+assert.match(panel, /aria-label="opencode as main adversary"[^>]* checked/, 'the role is explained before selecting it');
+assert.doesNotMatch(panel, /Remove Claude/, 'the author is not an editable adversary by default');
 assert.match(panel, /data-dcr-adv-effort[^>]*>.*value="high" selected/s, 'a row that is on shows its model and effort');
-assert.match(panel, /Not found here: Gemini/);
+
 assert.match(tools.adversaryPanelHTML({catalog:null}), /Looking for agents/);
-assert.match(tools.adversaryPanelHTML({catalog, adversaries:[], author:'claude'}), /none is on until you choose/, 'none is on until chosen');
+assert.match(tools.adversaryPanelHTML({catalog, adversaries:[], author:'claude'}), /No one is checking comments/, 'an empty panel is explicit');
 // A question asked of agents that already answered: they read again, and nobody is "checking this comment".
 const reasked = {...debated, waiting_on:['codex', 'grok'], asked_at:'2026-10-09T11:59:00Z'};
 assert.notEqual(tools.statusModel(reasked, true, noon)?.text, 'Codex is checking this comment', 'a second reviewer that already answered is not shown checking again');

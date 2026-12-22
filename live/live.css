@@ -416,6 +416,7 @@ button.dcr-check{cursor:pointer}button.dcr-check:hover .dcr-check-said{text-deco
 .dcr-outcome{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px;margin:0 0 8px;font-size:12.5px;color:var(--muted)}
 .dcr-outcome strong{font-weight:600}.dcr-outcome-resolve{margin-left:2px}
 .dcr-outcome.dcr-o-addressed strong{color:var(--dcr-agree)}.dcr-outcome.dcr-o-still-applies strong{color:var(--dcr-disagree)}.dcr-outcome.dcr-o-not-relevant strong{color:var(--dcr-partly)}
+.dcr-unchecked{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;color:var(--muted);font-size:12.5px;margin:6px 0}
 .dcr-role{color:var(--muted);font-size:12px;white-space:nowrap}
 .dcr-role+time{margin-left:-4px}
 .dcr-role+time::before{content:"· "}
@@ -540,13 +541,13 @@ button.dcr-check{cursor:pointer}button.dcr-check:hover .dcr-check-said{text-deco
 @media(prefers-reduced-motion:reduce){.dcr-adv-toggle,.dcr-adv-toggle .ui-avatar{transition:none}}
 
 /* The Adversaries section of the agent card. */
-.dcr-adv{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.dcr-adv{container:adversaries / inline-size;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
 .dcr-adv-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
 .dcr-adv-title{color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase}
 .dcr-adv-count{color:var(--muted);font-size:12px}
 .dcr-adv-recheck{width:24px;height:24px;margin-left:auto;min-height:0;padding:0}
 .dcr-adv-recheck svg{width:13px;height:13px}
-.dcr-adv-msg{margin:6px 0 0;color:var(--muted);line-height:1.45}
+.dcr-adv-msg{font-size:12.5px;margin:6px 0 0;color:var(--muted);line-height:1.45}
 .dcr-adv-msg .dcr-typing{margin-left:4px}
 .dcr-adv-list{display:grid;gap:2px;margin:0 -6px;padding:0;list-style:none}
 .dcr-adv-row{padding:4px 6px;border-radius:calc(8px * var(--round))}
@@ -563,14 +564,52 @@ button.dcr-check{cursor:pointer}button.dcr-check:hover .dcr-check-said{text-deco
 .dcr-adv-tune{display:flex;gap:6px;margin:4px 0 0 29px}
 /* The classic select keeps its text inside the padding, clear of the arrow; the newer rendering
    lets a long model name run under it. The effort is short, so the model gets the room. */
-.dcr-adv-tune select{appearance:none;min-width:0;height:28px;min-height:0;font-size:12.5px}
+.dcr-adv-tune select{appearance:auto;background-image:none;min-width:0;height:28px;min-height:0;font-size:12.5px}
 .dcr-adv-tune [data-dcr-adv-model]{flex:1}
 .dcr-adv-tune .select[data-dcr-adv-effort]{flex:none;width:108px;min-width:108px}
-.dcr-adv-note{margin:4px 0 0 29px;color:var(--muted);font-size:12px;line-height:1.4}
-.dcr-adv-note.is-warn{color:var(--dcr-partly)}
-.dcr-adv-foot{margin:10px 0 0;color:var(--muted);font-size:12px;line-height:1.55}
-.dcr-adv-foot .ui-avatar-stack{vertical-align:-3px;margin:0 1px}
-.dcr-adv-missing{margin:6px 0 0;color:var(--muted);font-size:11.5px}
+/* One main per author. All rows still check the comment. */
+.dcr-adv-msg strong{color:var(--ink);font-weight:550}
+.dcr-adv-columns{margin:14px 0 6px}
+.dcr-adv-entries{list-style:none;padding:0;margin:0}
+.dcr-adv-entry{display:grid;align-items:center;grid-template-columns:minmax(92px,1fr) minmax(0,1.4fr) 92px 42px 24px;gap:6px;padding:5px 0}
+.dcr-adv-columns.solo .dcr-adv-entry{grid-template-columns:minmax(92px,1fr) minmax(0,1.4fr) 92px 0 24px}
+.dcr-adv-entry .select{appearance:auto;min-width:0;width:100%;height:32px;min-height:0;padding:0 5px 0 8px;font-size:12.5px;cursor:pointer;background-image:none;color:var(--ink)}
+.dcr-adv-entry [data-dcr-adv-model]:not(:has(+ [data-dcr-adv-effort])){grid-column:2/4}
+.dcr-adv-labels{color:var(--muted);font-size:11.5px;padding:0}
+.dcr-adv-labels span:is(:nth-child(2),:nth-child(3)){padding-left:8px}
+.dcr-adv-labels span:nth-child(4){text-align:center}
+.dcr-adv-name{display:flex;align-items:center;gap:6px;font-weight:500;overflow-wrap:anywhere;font-size:12.5px;color:var(--ink)}
+.dcr-adv-main{display:flex;align-items:center;gap:6px;grid-column:4;justify-content:center;cursor:pointer;height:32px}
+.dcr-adv-main input{width:15px;height:15px;accent-color:var(--ink);cursor:pointer;margin:0}
+.dcr-adv-main span{display:none}
+.dcr-adv-entry [data-dcr-adv-remove]{grid-column:5;width:24px;height:28px;color:var(--muted);padding:0}
+.dcr-adv-warning{grid-column:1/-1;color:var(--color-error);font-size:12px}
+.dcr-adv-add{display:flex;align-items:center;gap:7px;min-height:32px;border:0;border-radius:calc(6px * var(--round));padding:0;background:none;color:var(--ink);font:inherit;font-size:12.5px;cursor:pointer}
+.dcr-adv-add:hover{text-decoration:underline;text-underline-offset:3px}
+.dcr-adv-add .review-icon,.dcr-adv-adds .review-icon,.dcr-adv-entry .review-icon{width:14px;height:14px}
+.dcr-adv-adds,.dcr-adv-draft{margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+.dcr-adv-adds .icon-button,.dcr-adv-adds .review-icon,.dcr-adv-head .dcr-adv-count{margin-left:auto}
+.dcr-adv-adds .input{width:100%;margin-bottom:6px}
+.dcr-adv-adds [data-dcr-adv-add]{display:flex;align-items:center;gap:7px;width:100%;min-height:32px;border:0;border-radius:calc(6px * var(--round));padding:0;background:none;color:var(--ink);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+.dcr-adv-adds [data-dcr-adv-add]:hover{background:var(--accent-soft)}
+.dcr-adv-adds [hidden]{display:none}
+.dcr-adv-draft .dcr-adv-tune{margin:8px 0}
+.dcr-adv-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.dcr-adv-more{display:none}
+@container adversaries (max-width:395px){
+  .dcr-adv-entries.expanded{max-height:none}
+  .dcr-adv-more{display:flex;align-items:center;gap:4px;padding:6px;margin:auto;background:none;border:0;color:var(--muted);font:inherit;font-size:12px;cursor:pointer}
+  .dcr-adv-more .review-icon{width:13px;height:13px}
+  .dcr-adv-entries{max-height:328px;overflow:auto;scrollbar-width:thin;padding:0 3px}
+  .dcr-adv-entry,.dcr-adv-columns.solo .dcr-adv-entry{grid-template-columns:minmax(0,1fr) 80px 26px;gap:4px 8px;padding:4px 0 8px}
+  .dcr-adv-entry.dcr-adv-labels{display:none}
+  .dcr-adv-main{grid-column:2;grid-row:1;justify-self:end;padding:0 6px;font-size:12px}
+  .dcr-adv-main span{display:inline}
+  .dcr-adv-entry [data-dcr-adv-remove]{grid-column:3;grid-row:1}
+  .dcr-adv-entry [data-dcr-adv-model]{grid-row:2;grid-column:1}
+  .dcr-adv-entry [data-dcr-adv-effort]{grid-row:2;grid-column:2/4}
+  .dcr-adv-entry [data-dcr-adv-model]:not(:has(+ [data-dcr-adv-effort])){grid-column:1/-1}
+}
 
 /* The introduction to adversaries, shown until the reviewer chooses them or chooses none: who
    checks whom at the top, three plain points, then the agent card's own list. */

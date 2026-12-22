@@ -93,12 +93,21 @@ module DCR
 
     def installed?(slug) = RUNNERS.key?(slug) && ENV.fetch('PATH', '').split(File::PATH_SEPARATOR).any? { |dir| File.executable?(File.join(dir, bin(slug))) }
 
-    # The adversaries the reviewer chose (see Settings#adversaries), in their order, that can answer
-    # now: installed, and not the author checking itself. An agent checks its own work only on a
-    # model the reviewer named, since the same model with the same settings mostly agrees with itself.
-    # The first answers in the conversation; the rest weigh in beside it.
-    def panel(author, adversaries)
-      adversaries.select { |entry| installed?(entry['agent']) && (entry['agent'] != author || entry['model']) }
+    # Each agent has one seat. The author's default always sits out. Only an explicit second
+    # reviewer for this series can take its place, with a known difference in model or effort.
+    def distinct?(entry, identity)
+      return false unless entry['model'] && identity&.dig('model')
+      return true if entry['model'] != identity['model']
+      (entry['agent'] == 'codex' || EFFORTS.key?(entry['agent'])) &&
+        entry['effort'] && identity['effort'] && entry['effort'] != identity['effort']
+    end
+
+    def panel(author, adversaries, main: nil, extra: nil, identity: nil)
+      chosen = adversaries.reject { |entry| entry['agent'] == author }
+      chosen << extra if extra && extra['agent'] == author && distinct?(extra, identity)
+      chosen.select! { |entry| installed?(entry['agent']) }
+      lead, others = chosen.partition { |entry| entry['agent'] == main }
+      lead + others
     end
 
     # One question to one agent, run in `dir`. Returns the answer, or raises ArgumentError with a

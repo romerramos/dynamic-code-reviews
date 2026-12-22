@@ -43,11 +43,11 @@
   // Adversaries: other agents that check the review. Chosen in the agent card, kept by the server
   // for every review on this computer. A question asks them only when its + is ticked, and every
   // message starts unticked, so nothing spends the reviewer's accounts by accident.
-  let adversaries = [];
+  let choices = {adversaries:[], enabled:false, mains:{}, extras:[], removed:[]};
   let catalog = null; // the agent CLIs on this computer, fetched when the agent card opens
   let catalogError = '';
   const withAdversaries = new Set(); // thread ids whose next message asks the adversaries too
-  const askable = () => tools.activeAdversaries(adversaries, listener, catalog);
+  const askable = () => tools.activeAdversaries(choices.adversaries, listener, catalog, {...choices, identity:listenerModel});
   const COMPOSER = 'composer'; // the + in the code's composer, before its comment has an id
   // Everything here lives inside the observed #content, so write only real changes or the
   // observer would re-trigger itself.
@@ -238,11 +238,12 @@
     // The DOM re-serialises markup (an escaped quote comes back as a quote), so compare the
     // string that was set, not innerHTML, or the observer would re-trigger itself forever.
     const convo = block.querySelector('.dcr-convo');
-    const opinions = tools.opinionsHTML(thread, {again: online});
+    const comment = comments().find(entry => entry.id === id);
+    const missing = online && !newer() && !resolved().includes(id) ? tools.missingCheckHTML(comment, thread, choices, catalog, listener, listenerModel) : '';
+    const opinions = tools.opinionsHTML(thread, {again: online}) + missing;
     const model = online ? tools.statusModel(thread, heard(), Date.now(), listener) : {tone: 'off', text: 'The review server stopped. Restart `dcr serve` to send or receive.'};
     // Under a thread the status line only says what is still happening; an answer is shown, not announced.
     // What became of the comment once its code changed: each agent's word, and the reader's closing buttons.
-    const comment = comments().find(entry => entry.id === id);
     if (!ledger) stillButton(block, id, comment);
     const outcome = tools.closureHTML(thread, {plain: ledger, resolved: resolved().includes(id), resolve: resolved().includes(id) ? null : id, still: !!comment && !comment.personal && online && !fixingId(), open: [...(openOpinions.get(id) || [])]});
     // Your review is one thread in time: the closing block sits where it was said, among the messages.
@@ -528,6 +529,13 @@
       }
       openOpinions.set(id, open);
       document.querySelectorAll(`.dcr-thread[data-dcr="${CSS.escape(id)}"]`).forEach(refreshBlock);
+      return;
+    }
+    const check = event.target.closest('[data-dcr-check]');
+    if (check) {
+      check.disabled = true;
+      try { await api('/api/opinion/check', {key, id:check.closest('.dcr-thread').dataset.dcr}); }
+      catch (error) { flash(error.message); check.disabled = false; }
       return;
     }
     // Ask an agent that did not answer once more: it reads as at work at once, as the server has it.
@@ -1662,63 +1670,149 @@
     const html = `<header>${UI.Avatar({agent: model.face, size: 'lg'})}<div class="dcr-presence-who">${who}</div><span class="dcr-presence-word dcr-presence-${model.tone}">${UI.PresenceDot(model.tone)}${word}</span></header><p class="dcr-presence-line dcr-presence-${model.tone}">${UI.PresenceDot(model.tone)}${tools.escape(model.hint)}</p>${connect}`;
     if (presenceMain.dataset.html !== html) { presenceMain.innerHTML = html; presenceMain.dataset.html = html; }
   };
-  // The Adversaries section: every agent CLI here, a switch each, and the model and effort of those on.
+  // Only rebuild the controls on a real change. Keep keyboard focus and the position in long lists.
+  let adding = false, extraDraft = null;
+  let saving = Promise.resolve(), edits = 0;
   const renderAdversaries = () => {
-    const html = tools.adversaryPanelHTML({catalog, adversaries, author: listener, error: catalogError});
-    if (advPanel.dataset.html !== html) { advPanel.innerHTML = html; advPanel.dataset.html = html; if (!presenceCard.hidden) placePresenceCard(); }
+    if (extraDraft && extraDraft.agent !== listener) extraDraft = null;
+    const html = tools.adversaryPanelHTML({...choices, catalog, author: listener, identity: listenerModel, adding, draft: extraDraft, error: catalogError});
+    if (advPanel.dataset.html !== html) {
+      const focused = document.activeElement;
+      const row = focused.closest('[data-agent]')?.dataset.agent;
+      const attr = focused.getAttributeNames().find(key => key.startsWith('data-dcr-adv-'));
+      const previous = advPanel.querySelector('.dcr-adv-entries');
+      const scroll = previous?.scrollTop;
+      advPanel.innerHTML = html;
+      advPanel.dataset.html = html;
+      const list = advPanel.querySelector('.dcr-adv-entries');
+      if (list && previous) {
+        if (previous.classList.contains('expanded')) {
+          list.classList.add('expanded');
+          advPanel.querySelector('[data-dcr-adv-more]')?.remove();
+        }
+        list.scrollTop = scroll;
+      }
+      if (attr && row) advPanel.querySelector(`[data-agent="${CSS.escape(row)}"] [${attr}]`)?.focus({preventScroll:true});
+      if (!presenceCard.hidden) placePresenceCard();
+    }
     renderIntro();
   };
-  // Lists the agents when the card opens. The server keeps the list a few minutes, so reopening is
-  // quick; "Look again" asks the CLIs afresh, after a sign-in or an install.
+  const showChoices = ({adversaries, enabled, mains, extras, removed}) => {
+    choices = {adversaries, enabled, mains, extras, removed};
+    renderAdversaries(); decorate(); renderAgent();
+  };
+  // Look again after installing or signing into a CLI. Never write settings just for opening the card.
   const loadCatalog = async (fresh = false) => {
     if (fresh) catalog = null;
     catalogError = '';
     renderAdversaries();
+    const version = edits;
     try {
+      await saving;
       const data = await api(`/api/agents${fresh ? '?fresh=1' : ''}`);
       catalog = data.agents;
-      adversaries = data.adversaries;
-      // Choices left as "the CLI's default" become the model and effort it would use, so the card and
-      // the runs say the same thing (the agent running the review keeps its own, unpicked model).
-      const settled = adversaries.map(entry => settleEntry(entry));
-      if (JSON.stringify(settled) !== JSON.stringify(adversaries)) { await saveAdversaries(settled); return; }
-    } catch (error) { if (!catalog) catalogError = `Could not list the agents: ${error.message}`; }
-    renderAdversaries(); decorate(); renderAgent();
+      if (version === edits) showChoices(data);
+      else renderAdversaries();
+    } catch (error) { catalogError = `Could not list the agents: ${error.message}`; renderAdversaries(); }
   };
-  const settleEntry = entry => {
-    const agent = catalog?.find(candidate => candidate.slug === entry.agent);
-    return !agent || (entry.agent === listener && !entry.model) ? entry : tools.settle(agent, entry);
+  // Keep rapid model, effort and main changes in order even when a write is still in flight.
+  const saveAdversaries = patch => {
+    const next = {...choices, ...patch};
+    const version = ++edits;
+    showChoices(next);
+    saving = saving.then(async () => {
+      try {
+        const data = await api('/api/agents', next);
+        if (version === edits) showChoices(data);
+      } catch (error) {
+        flash(error.message);
+        const data = await api('/api/adversaries');
+        if (version === edits) showChoices(data);
+      }
+    }).catch(error => flash(error.message));
+    return saving;
   };
-  const saveAdversaries = async next => {
-    const before = adversaries;
-    adversaries = next; // shown at once; the server's answer is what stays
-    renderAdversaries(); decorate(); renderAgent();
-    try { adversaries = (await api('/api/agents', {adversaries: next})).adversaries; }
-    catch (error) { adversaries = before; flash(error.message); }
-    renderAdversaries(); decorate(); renderAgent();
-  };
-  // What a switch or a select in the list makes of the chosen adversaries; null when it changed nothing.
-  const changedAdversaries = (list, event) => {
-    const slug = event.target.closest('[data-agent]')?.dataset.agent;
+  const editEntry = (list, target) => {
+    const slug = target.closest('[data-agent]')?.dataset.agent;
     const agent = catalog?.find(entry => entry.slug === slug);
     if (!agent) return null;
-    if (event.target.matches('[data-dcr-adv-switch]')) {
-      return event.target.checked
-        ? [...list.filter(entry => entry.agent !== slug), settleEntry({agent: slug, model: null, effort: null})]
-        : list.filter(entry => entry.agent !== slug);
-    }
-    const model = event.target.matches('[data-dcr-adv-model]');
-    if (!model && !event.target.matches('[data-dcr-adv-effort]')) return null;
-    const value = event.target.value || null;
-    return list.map(entry => {
-      if (entry.agent !== slug) return entry;
-      if (!model) return {...entry, effort: value};
-      // An effort the new model does not take becomes the one it would use.
-      return tools.settle(agent, {...entry, model: value});
-    });
+    if (target.matches('[data-dcr-adv-switch]')) return target.checked ?
+      [...list, tools.settle(agent, {agent:slug})] : list.filter(entry => entry.agent !== slug);
+    if (!target.matches('[data-dcr-adv-model],[data-dcr-adv-effort]')) return null;
+    const field = target.matches('[data-dcr-adv-model]') ? 'model' : 'effort';
+    return list.map(entry => entry.agent === slug ? tools.settle(agent, {...entry, [field]:target.value || null}) : entry);
   };
-  advPanel.addEventListener('change', event => { const next = changedAdversaries(adversaries, event); if (next) saveAdversaries(next); });
-  advPanel.addEventListener('click', event => { if (event.target.closest('[data-dcr-adv-recheck]')) loadCatalog(true); });
+  advPanel.addEventListener('change', ({target}) => {
+    if (target.matches('[data-dcr-adv-enabled]')) {
+      adding = false; extraDraft = null;
+      return saveAdversaries({enabled:target.checked});
+    }
+    const slug = target.closest('[data-agent]')?.dataset.agent;
+    if (target.matches('[data-dcr-adv-main]')) return saveAdversaries({mains:{...choices.mains, [listener]:slug}});
+    if (!slug) return;
+    if (extraDraft && target.closest('.dcr-adv-draft')) {
+      [extraDraft] = editEntry([extraDraft], target);
+      return renderAdversaries();
+    }
+    const key = slug === listener ? 'extras' : 'adversaries';
+    const list = editEntry(choices[key], target);
+    if (!list) return;
+    if (key === 'extras' && !tools.distinctReviewer(list.find(entry => entry.agent === slug), listenerModel)) {
+      advPanel.dataset.html = '';
+      renderAdversaries();
+      return flash('Choose a different model or effort from the author.');
+    }
+    saveAdversaries({[key]:list});
+  });
+  advPanel.addEventListener('input', ({target}) => {
+    if (!target.matches('[data-dcr-adv-search]')) return;
+    const query = target.value.trim().toLowerCase();
+    const options = [...advPanel.querySelectorAll('[data-dcr-adv-add],[data-dcr-adv-second]')];
+    options.forEach(option => { option.hidden = !option.textContent.toLowerCase().includes(query); });
+    advPanel.querySelector('[data-dcr-adv-empty]').hidden = options.some(option => !option.hidden);
+  });
+  advPanel.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button) return;
+    if (button.matches('[data-dcr-adv-more]')) {
+      const list = advPanel.querySelector('.dcr-adv-entries');
+      list.classList.add('expanded');
+      button.remove();
+      list.children[4]?.querySelector('select,button')?.focus();
+      return;
+    }
+    if (button.matches('[data-dcr-adv-recheck]')) return loadCatalog(true);
+    if (button.matches('[data-dcr-adv-remove]')) {
+      const slug = button.closest('[data-agent]').dataset.agent;
+      const key = slug === listener ? 'extras' : 'adversaries';
+      const mains = Object.fromEntries(Object.entries(choices.mains).filter(([author, main]) =>
+        main !== slug || (key === 'extras' ? author !== slug : author === slug)));
+      const removed = [...choices.removed, ...choices[key].filter(entry => key === 'adversaries' && entry.agent === slug)];
+      saveAdversaries({[key]:choices[key].filter(entry => entry.agent !== slug), mains, removed});
+    } else if (button.matches('[data-dcr-adv-open]')) {
+      adding = true;
+      renderAdversaries();
+      return advPanel.querySelector('[data-dcr-adv-search]')?.focus();
+    } else if (button.matches('[data-dcr-adv-second]')) {
+      adding = false;
+      extraDraft = tools.secondReviewer(catalog.find(agent => agent.slug === listener), listenerModel);
+      renderAdversaries();
+      return advPanel.querySelector('.dcr-adv-draft select')?.focus();
+    } else if (button.matches('[data-dcr-adv-apply]')) {
+      const extras = [...choices.extras, extraDraft];
+      extraDraft = null;
+      saveAdversaries({extras});
+    } else if (button.matches('[data-dcr-adv-add]')) {
+      const slug = button.dataset.dcrAdvAdd;
+      const entry = choices.removed.find(item => item.agent === slug) || tools.settle(catalog.find(agent => agent.slug === slug), {agent:slug});
+      adding = false;
+      saveAdversaries({adversaries:[...choices.adversaries, entry]});
+    } else if (button.matches('[data-dcr-adv-cancel]')) {
+      adding = false; extraDraft = null;
+      renderAdversaries();
+    }
+    advPanel.querySelector('[data-dcr-adv-open],[data-dcr-adv-second]')?.focus({preventScroll:true});
+  });
   // The introduction: shown when the reviewer has never chosen adversaries, nor chosen none. What
   // they tick is kept here until they decide; the decision is saved with their settings, so no
   // review on this computer asks again. Closing it with Esc decides nothing.
@@ -1743,13 +1837,14 @@
     loadCatalog();
   };
   intro.addEventListener('close', () => { introShown = false; });
-  intro.addEventListener('change', event => { const next = changedAdversaries(introChosen, event); if (next) { introChosen = next; renderIntro(); } });
+  intro.addEventListener('change', event => { const next = editEntry(introChosen, event.target); if (next) { introChosen = next; renderIntro(); } });
   intro.addEventListener('click', async event => {
     if (event.target.closest('[data-dcr-adv-recheck]')) return loadCatalog(true);
     const use = event.target.closest('[data-dcr-intro-use]');
     if (!use && !event.target.closest('[data-dcr-intro-skip]')) return;
     intro.close();
-    await saveAdversaries(use ? introChosen : []);
+    await saveAdversaries({adversaries:use ? introChosen : [], enabled:!!use});
+    const adversaries = askable();
     if (use && adversaries.length) flash(`${tools.names(adversaries.map(entry => tools.agentInfo(entry.agent).name))} will check this review.`);
   });
   const renderAgent = () => {
@@ -1792,7 +1887,7 @@
   };
   const placePresenceCard = () => {
     const box = presence.getBoundingClientRect();
-    const width = Math.min(360, window.innerWidth - 24);
+    const width = Math.min(476, window.innerWidth - 24);
     // Where it goes is said as variables (live.css places it with them), so a layout that puts the
     // card elsewhere, as a phone's does, or a theme's, needs nothing stronger than its own rule.
     presenceCard.style.setProperty('--card-width', `${width}px`);
@@ -2616,5 +2711,5 @@
   poll();
   askVerdict();
   askPublish();
-  api('/api/adversaries').then(data => { adversaries = data.adversaries; decorate(); renderAgent(); if (data.decided === false) openIntro(); }).catch(() => { /* none until the card lists them */ });
+  api('/api/adversaries').then(data => { if (edits) return; showChoices(data); if (data.decided === false) openIntro(); }).catch(() => { /* none until the card lists them */ });
 })();

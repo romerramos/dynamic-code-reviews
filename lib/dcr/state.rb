@@ -462,9 +462,11 @@ module DCR
 
     # adversary: the agent that answers in the conversation; others: those that weigh in beside it.
     # A question the reviewer asks has no adversary: every agent asked answers beside the conversation.
-    def await_opinions(key, id, adversary, others = [])
+    def await_opinions(key, id, adversary, others = [], initial: false)
       update do |state|
         thread = thread(state, key, id)
+        # A click on an unchecked comment can race the automatic background check.
+        next false if initial && (thread['adversary'] || thread['outcome'])
         thread['adversary'] = Agents.check(adversary) if adversary
         thread['waiting_on'] = Array(thread['waiting_on']) | ([adversary].compact + others).map { |agent| Agents.check(agent) }
         thread.delete('differ') # said of the answers to the last question

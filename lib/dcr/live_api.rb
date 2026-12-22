@@ -102,8 +102,9 @@ module DCR
       when ['POST', '/api/risk-ranking'] then (@state.request_risk_ranking(json(body)['key']); [200, {'requested' => true}])
       when ['GET', '/api/adversaries'] then [200, adversaries]
       when ['GET', '/api/agents'] then [200, adversaries.merge('agents' => @catalog.call(query['fresh'] == '1'))]
-      when ['POST', '/api/agents'] then (@settings.save_adversaries(json(body)['adversaries']); [200, adversaries])
+      when ['POST', '/api/agents'] then [200, save_adversaries(json(body))]
       when ['POST', '/api/verdict'] then [200, verdict(json(body))]
+      when ['POST', '/api/opinion/check'] then [200, check_comment(json(body))]
       when ['POST', '/api/opinion/again'] then [200, ask_again(json(body))]
       when ['POST', '/api/finish'] then [200, {'entry' => @state.finish(json(body)['key'])}]
       when ['GET', '/api/github'] then [200, @github.status(key)]
@@ -127,9 +128,25 @@ module DCR
 
     private
 
-    # The reviewer's adversaries, and the agent running this review, which checks itself only on a model they named.
-    # decided: false until the reviewer has chosen them or chosen none; the page introduces them until then.
-    def adversaries = {'adversaries' => @settings.adversaries, 'author' => @state.listener, 'decided' => @settings.adversaries_decided?}
+    def adversaries
+      @settings.adversary_preferences.merge('author' => @state.listener, 'decided' => @settings.adversaries_decided?,
+                                            'extras' => @settings.adversary_list(@state.read['additional_adversaries']))
+    end
+
+    def save_adversaries(input)
+      if input.key?('extras')
+        extras = @settings.adversary_list(input['extras'], strict: true)
+        previous = @state.read['additional_adversaries'] || []
+        (extras - previous).each do |entry|
+          unless entry['agent'] == @state.listener && Agents.distinct?(entry, @state.listener_model)
+            raise ArgumentError, 'Choose a different model or effort from the listening agent.'
+          end
+        end
+      end
+      @settings.save_adversaries(input['adversaries'], enabled: input.fetch('enabled', true), mains: input.fetch('mains', {}))
+      @state.update { |state| state['additional_adversaries'] = extras } if extras && extras != previous
+      adversaries
+    end
 
     # With adversaries ticked, they answer what the review's agent was sent, beside it.
     def send_items(input)
@@ -217,6 +234,15 @@ module DCR
         warn "No title for #{id}: #{error.message}"
       end
       {'titling' => 'working'}
+    end
+
+    def check_comment(input)
+      key, id = input['key'].to_s, input['id'].to_s
+      raise ArgumentError, 'Invalid review key' unless key.match?(State::KEY)
+      started = SecondOpinion.run(series_dir: File.dirname(@state.path), key: key, comment_ids: [id],
+                                  author: @state.listener, settings: @settings, initial: true, background: true)
+      raise ArgumentError, 'This comment has already been checked or has no eligible adversaries.' if started.empty?
+      {'started' => true}
     end
 
     # The reviewer asked an adversary that did not answer to try again. The thread shows it reading at

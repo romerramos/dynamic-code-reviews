@@ -279,7 +279,7 @@ globalThis.LiveTools = (() => {
       const adversary = message.role === 'adversary';
       const who = agent ? escape(agentInfo(slug).name) : person ? escape(personName(person)) : `<span class="you-name">${escape(youName(me))}</span>`;
       const model = agent ? modelHTML(message) : '';
-      const role = adversary ? `<span class="dcr-role">second reviewer${message.about === 'outcome' || message.about === 'earlier-outcome' ? ', on what became of it' : ''}</span>` : '';
+      const role = adversary ? `<span class="dcr-role">main adversary${message.about === 'outcome' || message.about === 'earlier-outcome' ? ', on what became of it' : ''}</span>` : message.opinion && !message.of ? '<span class="dcr-role">second opinion</span>' : '';
       const outcome = OUTCOMES[message.outcome] ? `<span class="dcr-verdict dcr-o-${escape(message.outcome)}">${OUTCOMES[message.outcome]}</span>` : '';
       const avatar = agent ? UI.Avatar({agent: slug, model: message.model, effort: message.effort}) : person ? UI.Avatar({person}) : UI.Avatar({you: me || null});
       return UI.ThreadMessage({id: message.id, from: agent ? 'agent' : person ? 'person' : 'you', face: avatar, who, body: markdown(message.body),
@@ -392,11 +392,41 @@ globalThis.LiveTools = (() => {
   }
 
   // --- adversaries ----------------------------------------------------------------------------
-  // The agents the reviewer chose to check the review, in their order: the first answers in a
-  // comment's conversation, the rest beside it. An agent checks the review it runs only on a model
-  // the reviewer named (the server keeps the same rule), and only an installed one is asked.
-  const activeAdversaries = (adversaries, author, catalog = null) => (adversaries || []).filter(entry =>
-    (entry.agent !== author || entry.model) && (!catalog || catalog.some(agent => agent.slug === entry.agent && agent.installed)));
+  // Defaults follow the provider. The only seat for the author is an explicit, different
+  // configuration for this review. Keep row order stable when the main adversary changes.
+  function distinctReviewer(entry, identity) {
+    return !!(entry?.model && identity?.model && (entry.model !== identity.model ||
+      (entry.effort && identity.effort && entry.effort !== identity.effort)));
+  }
+
+  function activeAdversaries(adversaries, author, catalog = null, {enabled = true, extras = [], mains = {}, identity} = {}) {
+    if (!enabled) return [];
+    const panel = adversaries.filter(entry => entry.agent !== author);
+    const extra = extras.find(entry => entry.agent === author);
+    if (distinctReviewer(extra, identity)) panel.push(extra);
+    const installed = panel.filter(entry => !catalog || catalog.some(agent => agent.slug === entry.agent && agent.installed));
+    const main = installed.findIndex(entry => entry.agent === mains[author]);
+    if (main > 0) installed.unshift(...installed.splice(main, 1));
+    return installed;
+  }
+
+  // Existing comments can predate automatic checks. Use their author even if the listener changed.
+  function missingCheckHTML(comment, thread, choices, catalog, author, identity) {
+    if (!comment?.agent || comment.personal || comment.author || comment.outdated || thread?.adversary || thread?.outcome || thread?.waiting_on?.length) return '';
+    const writer = comment.model ? comment : comment.agent === author ? identity : null;
+    const panel = activeAdversaries(choices.adversaries, comment.agent, catalog, {...choices, identity:writer});
+    if (!panel.length) return '';
+    const who = panel.length > 3 ? `all ${panel.length} reviewers` : names(panel.map(entry => agentInfo(entry.agent).name));
+    return `<div class="dcr-unchecked">No checks started for this comment.<button type="button" class="btn btn-sm btn-ghost" data-dcr-check>${UI.icon('refresh-cw')}Ask ${escape(who)}</button></div>`;
+  }
+
+  function secondReviewer(agent, identity) {
+    if (!identity?.model) return null;
+    const levels = effortLevels(agent, identity.model);
+    const effort = identity.effort && ['medium', 'high', ...levels].find(level => level !== identity.effort && levels.includes(level));
+    const model = effort ? identity.model : (agent.models || []).find(item => item.id !== identity.model)?.id;
+    return model ? settle(agent, {agent: agent.slug, model, effort}) : null;
+  }
 
   // How an agent on this computer stands, in a word, with the detail as a hint. A CLI with no status
   // command cannot say whether it is signed in; its last real answer can.
@@ -457,36 +487,82 @@ globalThis.LiveTools = (() => {
   function effortOptionsHTML(agent, model, current) {
     const levels = effortLevels(agent, model);
     if (!levels.length) return '';
-    return levels.map(level => optionHTML(level, level.charAt(0).toUpperCase() + level.slice(1), current)).join('');
+    const fallback = levels.includes(current) ? '' : optionHTML('', 'Default', '');
+    return fallback + levels.map(level => optionHTML(level, level.charAt(0).toUpperCase() + level.slice(1), current)).join('');
   }
 
-  // The Adversaries section of the agent card. catalog: the agent CLIs the server found (null while it looks).
-  // intro: the same list inside the introduction, which says in its own words how they are used.
-  function adversaryPanelHTML({catalog, adversaries = [], author = null, error = '', now = Date.now(), intro = false}) {
-    const refresh = UI.IconButton({label: 'Look for agents again', className: 'dcr-adv-recheck', attrs: {'data-dcr-adv-recheck': true, title: 'Look again', disabled: !catalog}, html: globalThis.ReviewIcons?.['refresh-cw']?.replace('<svg', '<svg aria-hidden="true" focusable="false"') || '↻'});
-    const active = activeAdversaries(adversaries, author, catalog);
-    const head = `<header class="dcr-adv-head"><span class="dcr-adv-title" id="${intro ? 'dcr-intro-agents' : 'dcr-adv-title'}">${intro ? 'Agents on this computer' : 'Adversaries'}</span><span class="dcr-adv-count">${active.length ? `${active.length} on` : 'Off'}</span>${refresh}</header>`;
+  function adversaryFields(agent, entry) {
+    const effort = effortOptionsHTML(agent, entry.model, entry.effort);
+    const name = escape(agent.name);
+    return `<select class="select select-xs" data-dcr-adv-model aria-label="${name} model" title="${escape(entry.model)}">${modelOptionsHTML(agent, entry.model)}</select>` +
+      (effort ? `<select class="select select-xs" data-dcr-adv-effort aria-label="${name} effort">${effort}</select>` : '');
+  }
+
+  // First use chooses the pool for all reviews. The live editor below only shows this review's panel.
+  function defaultRows(installed, adversaries, now) {
+    const rows = installed.map(agent => {
+      const entry = adversaries.find(item => item.agent === agent.slug);
+      const status = agentStatus(agent, now);
+      const tune = entry ? `<div class="dcr-adv-tune">${adversaryFields(agent, entry)}</div>` : '';
+      return `<li class="dcr-adv-row${entry ? ' is-on' : ''}" data-agent="${escape(agent.slug)}"><label class="dcr-adv-line">${face(agent.slug, 'sm')}<span class="dcr-adv-who"><strong>${escape(agent.name)}</strong><span class="dcr-adv-status is-${status.tone}" title="${escape(status.hint)}">${escape(status.text)}</span></span><input type="checkbox" class="toggle toggle-sm" data-dcr-adv-switch${entry ? ' checked' : ''} aria-label="Use ${escape(agent.name)} as an adversary"></label>${tune}</li>`;
+    }).join('');
+    return `<p class="dcr-adv-msg">Choose defaults for all reviews. Each review automatically leaves out its author.</p><ul class="dcr-adv-list">${rows}</ul>`;
+  }
+
+  function adversaryPanelHTML({catalog, adversaries = [], author = null, identity, error = '', now = Date.now(), intro = false,
+    enabled = true, mains = {}, extras = [], removed = [], adding = false, draft = null}) {
+    const refresh = UI.IconButton({label: 'Look for agents again', className: 'dcr-adv-recheck', attrs: {'data-dcr-adv-recheck': true, disabled: !catalog}, icon: 'refresh-cw'});
+    const toggle = intro ? '' : `<input type="checkbox" class="toggle toggle-sm" data-dcr-adv-enabled aria-label="Check every agent comment"${enabled ? ' checked' : ''}>`;
+    const head = `<header class="dcr-adv-head"><span class="dcr-adv-title" id="${intro ? 'dcr-intro-agents' : 'dcr-adv-title'}">${intro ? 'Agents on this computer' : 'Adversaries'}</span>${refresh}${toggle}</header>`;
     if (error) return `${head}<p class="dcr-adv-msg">${escape(error)}</p>`;
     if (!catalog) return `${head}<p class="dcr-adv-msg">Looking for agents on this computer<span class="dcr-typing" aria-hidden="true"><i></i><i></i><i></i></span></p>`;
     const installed = catalog.filter(agent => agent.installed);
-    const missing = catalog.filter(agent => !agent.installed).map(agent => agent.name);
-    if (!installed.length) return `${head}<p class="dcr-adv-msg">No agent CLIs found on this computer. Install ${escape(names(missing))} to add an adversary.</p>`;
-    const on = slug => adversaries.find(entry => entry.agent === slug);
-    // Rows keep their place when switched, so nothing moves under the pointer; the line below says the order.
-    const rows = installed.map(agent => {
-      const saved = on(agent.slug);
-      const self = agent.slug === author;
-      // The agent running the review keeps "no model" until the reviewer picks one: it is what skips it.
-      const entry = saved && (self && !saved.model ? saved : settle(agent, saved));
-      const status = agentStatus(agent, now);
-      const effort = entry ? effortOptionsHTML(agent, entry.model, entry.effort) : '';
-      const note = self ? (entry && !entry.model ? '<p class="dcr-adv-note is-warn">Runs this review, so it is skipped until you pick a model.</p>' : '<p class="dcr-adv-note">Runs this review: it checks itself only on a model you pick.</p>') : '';
-      const tune = entry ? `<div class="dcr-adv-tune"><select class="select select-xs" data-dcr-adv-model aria-label="${escape(agent.name)} model">${modelOptionsHTML(agent, entry.model)}</select>${effort ? `<select class="select select-xs" data-dcr-adv-effort aria-label="${escape(agent.name)} effort">${effort}</select>` : ''}</div>` : '';
-      return `<li class="dcr-adv-row${entry ? ' is-on' : ''}" data-agent="${escape(agent.slug)}"><label class="dcr-adv-line">${face(agent.slug, 'sm')}<span class="dcr-adv-who"><strong>${escape(agent.name)}</strong><span class="dcr-adv-status is-${status.tone}" title="${escape(status.hint)}">${escape(status.text)}</span></span><input type="checkbox" class="toggle toggle-sm" data-dcr-adv-switch${entry ? ' checked' : ''} aria-label="Use ${escape(agent.name)} as an adversary"></label>${tune}${note}</li>`;
+    if (!installed.length) return `${head}<p class="dcr-adv-msg">No agent CLIs found on this computer. Install ${escape(names(catalog.map(agent => agent.name)))} to add an adversary.</p>`;
+    if (intro) return head + defaultRows(installed, adversaries, now);
+    if (!enabled) return head + '<p class="dcr-adv-msg">Adversaries are off. Your choices are saved.</p>';
+
+    const panel = activeAdversaries(adversaries, author, catalog, {identity, extras, mains});
+    const main = panel[0]?.agent;
+    const entries = adversaries.filter(entry => entry.agent !== author).concat(extras.filter(entry => entry.agent === author));
+    const current = installed.find(agent => agent.slug === author);
+    const choose = panel.length > 1 && author;
+    const lead = main && escape(agentInfo(main).name);
+    let help = 'No one is checking comments. Add an adversary to start checking.';
+    if (panel.length === 1) help = `<strong>${lead}</strong> checks every comment and replies in the thread.`;
+    if (panel.length > 1) {
+      const both = panel.length === 2;
+      const others = both ? `${escape(agentInfo(panel[1].agent).name)} gives a second opinion.` : 'The others give second opinions.';
+      help = `${both ? 'Both' : 'All ' + panel.length} check every comment. <strong>${lead}</strong> is the main adversary and replies in the thread. ${others}`;
+    }
+    const rows = entries.map(entry => {
+      const agent = installed.find(item => item.slug === entry.agent);
+      const name = escape(agentInfo(entry.agent).name);
+      const status = agent && agentStatus(agent, now);
+      const reason = !agent ? 'Not installed' : entry.agent === author && !distinctReviewer(entry, identity) ? 'Choose a different model or effort.' :
+        ['warn', 'off'].includes(status.tone) ? status.text : '';
+      const role = choose && panel.includes(entry) ? `<label class="dcr-adv-main"><input type="radio" name="dcr-main" data-dcr-adv-main aria-label="${name} as main adversary" aria-describedby="dcr-adv-help"${main === entry.agent ? ' checked' : ''}><span>Main</span></label>` : '';
+      const remove = UI.IconButton({label: 'Remove ' + agentInfo(entry.agent).name + ' as an adversary', icon: 'x', attrs: {'data-dcr-adv-remove': true}});
+      return `<li class="dcr-adv-entry" data-agent="${escape(entry.agent)}"><span class="dcr-adv-name" title="${escape(status?.hint)}">${face(entry.agent, 'sm')}${name}</span>${agent ? adversaryFields(agent, entry) : ''}${role}${remove}${reason ? `<span class="dcr-adv-warning" title="${escape(status?.hint)}">${escape(reason)}</span>` : ''}</li>`;
     }).join('');
-    const who = author ? agentInfo(author).name : 'your agent';
-    const order = active.length ? `${agentInfo(active[0].agent).name} answers in each comment's conversation${active.length > 1 ? `; ${names(active.slice(1).map(entry => agentInfo(entry.agent).name))} weigh${active.length > 2 ? '' : 's'} in beside it` : ''}. On your own questions, tick ${UI.AvatarStack(active.map(entry => entry.agent), {max: 3})} to ask them too.` : `Other agents on this computer can check ${escape(who)}'s comments. They spend your own accounts, so none is on until you choose.`;
-    return `${head}<ul class="dcr-adv-list">${rows}</ul>${intro ? '' : `<p class="dcr-adv-foot">${order}</p>`}${missing.length ? `<p class="dcr-adv-missing">Not found here: ${escape(names(missing))}.</p>` : ''}`;
+    const more = entries.length > 4 ? `<button type="button" class="dcr-adv-more" data-dcr-adv-more>Show all ${entries.length} adversaries ${UI.icon('chevron-down')}</button>` : '';
+    const list = rows ? `<div class="dcr-adv-columns${choose ? '' : ' solo'}"><div class="dcr-adv-entry dcr-adv-labels" aria-hidden="true"><span>Agent</span><span>Model</span><span>Effort</span><span>${choose ? 'Main' : ''}</span></div><ul class="dcr-adv-entries" aria-label="Adversaries">${rows}</ul>${more}</div>` : '';
+    const others = installed.filter(agent => agent.slug !== author && !entries.some(entry => entry.agent === agent.slug));
+    const extra = current && !entries.some(entry => entry.agent === author) && secondReviewer(current, identity);
+    const second = extra ? `<button type="button" class="dcr-adv-add" data-dcr-adv-second>${UI.icon('plus')}Add a second ${escape(current.name)} reviewer</button>` : '';
+    let add = second;
+    if (draft && current) {
+      const valid = distinctReviewer(draft, identity);
+      add = `<div class="dcr-adv-draft" data-agent="${escape(author)}"><strong>Second ${escape(current.name)} reviewer</strong><div class="dcr-adv-tune">${adversaryFields(current, draft)}</div><p class="dcr-adv-msg${valid ? '' : ' dcr-adv-warning'}">${valid ? 'For this review only.' : 'That matches the author. Change the model or effort.'}</p><div class="dcr-adv-actions"><button type="button" class="btn btn-ghost btn-sm" data-dcr-adv-cancel>Cancel</button><button type="button" class="btn btn-primary btn-sm" data-dcr-adv-apply${valid ? '' : ' disabled'}>Add reviewer</button></div></div>`;
+    } else if (adding) {
+      const options = others.map(agent => {
+        const saved = removed.find(entry => entry.agent === agent.slug) || settle(agent, {agent: agent.slug});
+        return `<button type="button" data-dcr-adv-add="${escape(agent.slug)}">${face(agent.slug, 'sm')}${escape(agent.name)} ${modelHTML(saved)}${UI.icon('plus')}</button>`;
+      }).join('');
+      add = `<div class="dcr-adv-adds"><div class="dcr-adv-head"><strong>Add an adversary</strong>${UI.IconButton({label:'Close agent list', icon:'x', attrs:{'data-dcr-adv-cancel':true}})}</div><input class="input input-sm" type="search" data-dcr-adv-search aria-label="Search agents or models" placeholder="Search agents or models">${second}${options}<p hidden data-dcr-adv-empty>No matching agents.</p></div>`;
+    } else if (others.length) {
+      add = `<div class="dcr-adv-head"><button type="button" class="dcr-adv-add" data-dcr-adv-open>${UI.icon('plus')}Add adversary</button><span class="dcr-adv-count">${others.length} more installed</span></div>`;
+    }
+    return `${head}<p class="dcr-adv-msg" id="dcr-adv-help" aria-live="polite">${help}</p>${list}${add}`;
   }
 
   // Shown once, until the reviewer chooses adversaries or chooses none: what they are, how the
@@ -497,7 +573,7 @@ globalThis.LiveTools = (() => {
     const others = (catalog || []).filter(agent => agent.installed && agent.slug !== author).map(agent => agent.slug);
     const hero = `<div class="dcr-intro-hero" aria-hidden="true">${author ? face(author, 'xl') : ''}${others.length ? `${author ? '<span class="dcr-intro-plus">+</span>' : ''}${UI.AvatarStack(others, {max: 5})}` : ''}</div>`;
     const points = [
-      ['message-square', 'On every comment', `When ${who} posts a comment, the first adversary answers in its conversation and the others say whether they agree.`],
+      ['message-square', 'On every comment', `When ${who} posts a comment, the main adversary answers in its conversation and the others say whether they agree.`],
       ['circle-help', 'On your questions, when you ask', `Tick the <b>+</b> beside a question. Each answers on its own, and you see how far it agrees with ${who}.`],
       ['sliders-horizontal', 'On your own accounts', 'Each runs its own CLI, read-only, on the model and effort you pick here.']
     ].map(([name, title, text]) => `<li><span class="dcr-intro-ico">${icon(name)}</span><div><strong>${title}</strong><span>${text}</span></div></li>`).join('');
@@ -696,5 +772,5 @@ globalThis.LiveTools = (() => {
 
   return {progressSync, tryPanelHTML, tryPinned, tryPress, tryNews, tryMemory, emojiToken, emojiMatches, escape, progressKey, allComments, sendText, drafts, statusText, statusModel, actionLabel, markdown, snippet, relativeTime, messagesHTML, unseen, agentModel, summary,
     agentInfo, youName, personName, opinionMessages, modelHTML, verdictHTML, verdicts, closure, closureHTML, confirmed, closesItself, leftForGitHub, outcomeWord, outcomeSide: word => SIDES[word], OUTCOMES, commentAction, tally, tallyText, consensus, opinionsHTML, failedWhy, names, VERDICTS,
-    activeAdversaries, agentStatus, modelOptionsHTML, effortLevels, effortOptionsHTML, chosenModel, chosenEffort, settle, adversaryPanelHTML, adversaryIntroHTML, jevBannerHTML};
+    activeAdversaries, missingCheckHTML, distinctReviewer, secondReviewer, agentStatus, modelOptionsHTML, effortLevels, effortOptionsHTML, chosenModel, chosenEffort, settle, adversaryPanelHTML, adversaryIntroHTML, jevBannerHTML};
 })();

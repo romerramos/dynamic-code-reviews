@@ -25,7 +25,7 @@ Write one comment from the review JSON's `comments` format, plus a `context` fie
 <skill>/bin/dcr comment --repo <root> --name <slug> --agent <you> --model <your model> --effort <your effort> --file <comment.json>
 ```
 
-`--agent` is your short name (`claude`, `codex`…). Leave `--effort` out when you don't know it; never guess. The reviewer's adversaries check each comment on their own; `--no-second-opinion` skips a trivial one.
+`--agent` is your short name (`claude`, `codex`…). Give your model and effort when known. Never guess. When enabled, the reviewer's adversaries automatically check every comment, including non-blocking ones.
 
 Every comment asks something, in [Conventional Comments](https://conventionalcomments.org/) form, `label (blocking/non-blocking): subject`:
 

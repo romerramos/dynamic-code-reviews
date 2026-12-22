@@ -89,13 +89,13 @@ module DCR
       'export' => 'dcr export (--repo ROOT --name SERIES | --dir DIR) [--out FILE]',
       'report' => 'dcr report (--repo ROOT --name SERIES | --dir DIR) [--json] [--publish]   (what is left before the review can go to its pull request, and the short report it posts; --publish posts it as one comment, updated in place later, and marks the reviewed commit, only when nothing is left)',
       'risk-ranking' => 'dcr risk-ranking (--repo ROOT --name SERIES | --dir DIR) (--file RANKING.json | --none REASON)   (the Overview\'s Risk ranking: {summary, files: [{file, score, tags, title, reason, line}]}, as in the review JSON\'s risk_ranking; --none when no file stands out)',
-      'comment' => 'dcr comment (--repo ROOT --name SERIES | --dir DIR) [--agent NAME] [--model ID] [--effort LEVEL] [--no-second-opinion] [--file COMMENTS.json]   (one review comment or an array, as in the review JSON: id, label, decoration, subject, discussion, hunk, side, start, end, plus an optional context: one or two plain sentences on what the change tries to do, for the second opinion; stdin when --file is omitted)',
+      'comment' => 'dcr comment (--repo ROOT --name SERIES | --dir DIR) [--agent NAME] [--model ID] [--effort LEVEL] [--file COMMENTS.json]   (one review comment or an array, as in the review JSON: id, label, decoration, subject, discussion, hunk, side, start, end, plus an optional context: one or two plain sentences on what the change tries to do, for the second opinion; stdin when --file is omitted)',
       'log' => 'dcr log (--repo ROOT --name SERIES | --dir DIR) [--json]   (what the agent\'s commands did to this review, oldest first: the command, ok or the sentence it failed with, who ran it and which copy of the skill)',
       'screenshot' => 'dcr screenshot (--repo ROOT --name SERIES | --dir DIR) [--agent NAME] (--file SCREENSHOTS.json | --none REASON)   (--none: say in a few words why this review has no screenshot of the app, when it is served with one; one screenshot of the running app or an array: path (a full-size PNG, JPEG or WebP you saved, not the shrunken copy a screenshot tool shows you), title (a few words, at most 60 characters; the detail goes in caption), paths (the changed files it shows), and optionally caption, page (the app path), comment_id (it then sits on that comment) and id (post one again under its id to replace it); stdin when --file is omitted)',
       'stop' => 'dcr stop (--repo ROOT --name SERIES | --dir DIR | --all)   (stops the served review and its `dcr wait`; --all stops every review served on this computer)',
       'link' => 'dcr link (--repo ROOT --name SERIES | --dir DIR)   (the served review\'s addresses: on this computer, and on your tailnet when shared)',
       'focus' => 'dcr focus (--repo ROOT --name SERIES | --dir DIR)   (brings the browser tab showing the served review to the front)',
-      'reply' => 'dcr reply (--repo ROOT --name SERIES | --dir DIR) [--agent NAME] [--model ID] [--effort LEVEL] [--key KEY] [--json] [--outcome addressed|still-applies|not-relevant] [--no-second-opinion] <thread-id> <text>   (--outcome: what became of that comment after the code changed; the adversaries then check it)',
+      'reply' => 'dcr reply (--repo ROOT --name SERIES | --dir DIR) [--agent NAME] [--model ID] [--effort LEVEL] [--key KEY] [--json] [--outcome addressed|still-applies|not-relevant] <thread-id> <text>   (--outcome: what became of that comment after the code changed; the adversaries then check it)',
       'titles' => 'dcr titles (--repo ROOT --name SERIES | --dir DIR) [--agent NAME] [--all]   (writes a short title for each of the reviewer\'s own comments and each comment from GitHub that has none, from the whole message or thread; --all writes them again)',
       'progress' => 'dcr progress (--repo ROOT --name SERIES | --dir DIR) <thread-id> <text>   (one short line, at most 160 characters, on what you are doing in a QA review before it records, such as "Signing in as the seeded admin"; the page shows the latest few over the app)',
       'second-opinion' => 'dcr second-opinion (--repo ROOT --name SERIES | --dir DIR) (--comment ID [--comment ID]... | --outcome ID) [--agent AUTHOR] [--context TEXT]   (asks the reviewer\'s adversaries to check a posted comment, or what became of one after the code changed; `dcr comment` and `dcr reply --outcome` do this by themselves)',
@@ -131,7 +131,6 @@ module DCR
         p.on('--effort LEVEL', 'Your reasoning effort, when you know it (low, medium, high...)') { |v| options[:effort] = model_option(v, 'effort') }
         p.on('--comment ID') { |v| (options[:comments] ||= []) << v }
         p.on('--context TEXT') { |v| options[:context] = v }
-        p.on('--no-second-opinion') { options[:second_opinion] = false }
         p.on('--outcome WORD', 'reply: what became of the comment after the code changed (addressed, still-applies, not-relevant)') { |v| options[:outcome] = v }
         p.on('--none REASON') { |v| options[:none] = v }
         p.on('--publish') { options[:publish] = true }
@@ -496,9 +495,10 @@ module DCR
       model, effort = own_model(options, state)
       comments = comments.map { |entry| entry.except('context').merge({'agent' => author, 'model' => model, 'effort' => effort}.compact) }
       entry = history['revisions'].last
-      state.post_comments(State.review_key(entry['fingerprint'], history['name'], entry['number']), comments)
+      key = State.review_key(entry['fingerprint'], history['name'], entry['number'])
+      state.post_comments(key, comments)
       puts "Posted #{comments.length == 1 ? "comment #{comments.first['id']}" : "#{comments.length} comments"} to the open review."
-      ask_others(directory, comments, author, contexts) unless options[:second_opinion] == false
+      puts ask_others(directory, comments, author, contexts, key: key)
     end
 
     # What the change looks like in the running app, as the agent saw it in a tab of its own. The
@@ -602,31 +602,31 @@ module DCR
 
     # Each comment is checked by the reviewer's adversaries in the background; the answers appear in
     # the open page as they arrive. The log next to the review says what went wrong, if anything.
-    def ask_others(directory, comments, author, contexts)
-      require_relative 'settings'
-      panel = Agents.panel(author, Settings.new.adversaries).map { |adversary| Agents.name(adversary['agent']) }
-      return puts(NO_ADVERSARIES) if panel.empty?
-      log = File.open(File.join(directory, '.second-opinions.log'), 'a', 0o600)
-      comments.each do |comment|
-        command = [RbConfig.ruby, DCR_BIN, 'second-opinion', '--dir', directory, '--comment', comment['id']]
-        command += ['--agent', author] if author
-        command += ['--context', contexts[comment['id']]] if contexts[comment['id']]
-        Process.detach(Process.spawn(*command, in: File::NULL, out: log, err: log, pgroup: true))
+    def ask_others(directory, comments, author, contexts = {}, key:, outcome: false)
+      require_relative 'second_opinion'
+      panel = SecondOpinion.panel(State.new(directory), author, comments.first).map { |entry| Agents.name(entry['agent']) }
+      return NO_ADVERSARIES if panel.empty?
+      File.open(File.join(directory, '.second-opinions.log'), 'a', 0o600) do |log|
+        comments.each do |comment|
+          command = [RbConfig.ruby, DCR_BIN, 'second-opinion', '--dir', directory, '--key', key, outcome ? '--outcome' : '--comment', comment['id']]
+          command += ['--agent', author] if author
+          command += ['--context', contexts[comment['id']]] if contexts[comment['id']]
+          Process.detach(Process.spawn(*command, in: File::NULL, out: log, err: log, pgroup: true))
+        end
       end
-      log.close
-      puts "Asked #{panel.first} to check #{comments.length == 1 ? 'it' : 'them'}#{panel.length > 1 ? " (#{panel.drop(1).join(' and ')} weigh in on the side)" : ''}; their answers appear in the page."
+      "Asked #{panel.first} to check #{comments.length == 1 ? 'it' : 'them'}#{panel.length > 1 ? " (#{panel.drop(1).join(' and ')} weigh in on the side)" : ''}; their answers appear in the page."
     end
 
-    NO_ADVERSARIES = 'No adversaries are set up, so nobody else checks it. The reviewer chooses them in the review page (the agent card).'
+    NO_ADVERSARIES = 'No eligible adversaries. The reviewer can choose them in Agents.'
 
     def second_opinion(options, directory, parser)
       raise ArgumentError, parser.to_s unless options[:comments] || options[:outcome]
       require_relative 'second_opinion'
       if options[:outcome]
-        answers = SecondOpinion.outcome(series_dir: directory, id: options[:outcome], author: agent(options) || 'agent')
+        answers = SecondOpinion.outcome(series_dir: directory, key: options[:key], id: options[:outcome], author: agent(options) || 'agent')
         return puts(answers.empty? ? NO_ADVERSARIES : "#{options[:outcome]}: #{answers.map { |slug, said| "#{Agents.name(slug)} #{said}" }.join(', ')}")
       end
-      results = SecondOpinion.run(series_dir: directory, comment_ids: options[:comments], author: agent(options) || 'agent', context: options[:context])
+      results = SecondOpinion.run(series_dir: directory, key: options[:key], initial: !!options[:key], comment_ids: options[:comments], author: agent(options) || 'agent', context: options[:context])
       return puts(NO_ADVERSARIES) if results.empty?
       results.each { |id, answers| puts "#{id}: #{answers.map { |slug, outcome| "#{Agents.name(slug)} #{outcome}" }.join(', ')}" }
     end
@@ -639,7 +639,7 @@ module DCR
     def own_model(options, state)
       return [options[:model], options[:effort]] if options[:model]
       said = state&.listener_model
-      said && (!options[:agent] || options[:agent] == state.listener) ? said.values_at('model', 'effort') : [nil, options[:effort]]
+      said && agent(options, state) == state.listener ? said.values_at('model', 'effort') : [nil, options[:effort]]
     end
 
     def model_option(value, what)
@@ -732,9 +732,10 @@ module DCR
         raise ArgumentError, "No comment #{id} in this review. Give the id of the comment the outcome is about." unless known.any? { |comment| comment['id'] == id }
       end
       message = state.agent_reply(id, words.join(' '), key: key, agent: author, model: model, effort: effort, outcome: options[:outcome], title: options[:title])
+      checks = ask_others(File.dirname(state.path), [message.merge('id' => id)], author, key: key, outcome: true) if options[:outcome]
       return puts(JSON.generate(message)) if options[:json]
       puts "Replied to #{id}#{" (#{options[:outcome]})" if options[:outcome]}."
-      check_outcome(series, id, author) if series && options[:second_opinion] != false
+      puts checks if checks
     end
 
     # The reviewer's own comments and the comments from GitHub get a short title written from the
@@ -785,17 +786,5 @@ module DCR
       puts 'Shown in the page.'
     end
 
-    # The adversaries say what became of the comment on their own, in the background, as for a comment.
-    def check_outcome(directory, id, author)
-      require_relative 'settings'
-      panel = Agents.panel(author, Settings.new.adversaries).map { |adversary| Agents.name(adversary['agent']) }
-      return puts(NO_ADVERSARIES) if panel.empty?
-      File.open(File.join(directory, '.second-opinions.log'), 'a', 0o600) do |log|
-        command = [RbConfig.ruby, DCR_BIN, 'second-opinion', '--dir', directory, '--outcome', id]
-        command += ['--agent', author] if author
-        Process.detach(Process.spawn(*command, in: File::NULL, out: log, err: log, pgroup: true))
-      end
-      puts "Asked #{panel.first} to check it on its own#{panel.length > 1 ? " (#{panel.drop(1).join(' and ')} weigh in on the side)" : ''}; their answers appear in the page."
-    end
   end
 end

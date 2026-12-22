@@ -476,7 +476,7 @@ module ReviewSeries
     raise ArgumentError, 'Explain this increment in since_previous' if update.fetch('since_previous', '').strip.empty?
     raise ArgumentError, 'Provide current coverage and validation (previous results are historical)' if update.dig('review', 'coverage').to_s.strip.empty? || !update.dig('review', 'validation').is_a?(Array) || update['review']['validation'].empty?
     path = directory(plan.fetch('repo'), plan.fetch('series'))
-    locked(path) do
+    saved = locked(path) do
       history = manifest(path)
       raise ArgumentError, 'Another revision was published; prepare again' unless history['revisions'].last['number'] == plan['revision']
       raise ArgumentError, 'Branch changed since preparation' unless history['branch'] == branch(plan['repo'])
@@ -523,6 +523,8 @@ module ReviewSeries
       # Its files are still what the revision changed, not this comparison of the code with itself.
       amend(path, history, snapshot, review, update['since_previous'], increment.except('files'), was: previous['review']['history'])
     end
+    check_new_comments(path, update['comments'], draft['comments'])
+    saved
   end
 
   # Attach evidence to the exact reviewed snapshot, in its revision, without rewriting the analysis.
@@ -632,7 +634,7 @@ module ReviewSeries
     root = DynamicReviews.git(repo, 'rev-parse', '--show-toplevel').strip
     raise ArgumentError, 'Report belongs to another checkout' unless snapshot['repo'] == root
     path = directory(root, name, create: true)
-    locked(path) do
+    saved = locked(path) do
       raise ArgumentError, 'Series already exists' if File.exist?(File.join(path, 'manifest.json'))
       review = normalize(payload.fetch('review'))
       review.delete('history')
@@ -652,6 +654,24 @@ module ReviewSeries
                 else 'Initial review saved as the starting point for this series.'
                 end
       append(path, history, snapshot, review, {'summary' => summary, 'groups' => {}, 'files' => [], 'finding_states' => states})
+    end
+    check_new_comments(path, payload.dig('review', 'comments')) unless report
+    saved
+  end
+
+  # A review may include agent comments directly in its JSON. Posted and carried comments
+  # were already dispatched, and imported GitHub comments belong to their authors.
+  def check_new_comments(path, comments, previous = [])
+    known = Array(previous).map { |comment| comment['id'] }
+    fresh = Array(comments).reject { |comment| comment['author'] || known.include?(comment['id']) }
+    return if fresh.empty?
+    require_relative '../lib/dcr/live_cli'
+    history = manifest(path)
+    entry = history['revisions'].last
+    key = DCR::State.review_key(entry['fingerprint'], history['name'], entry['number'])
+    writer = DCR::Agents.detect || DCR::State.new(path).listener
+    fresh.group_by { |comment| [comment['agent'] || writer, comment['model'], comment['effort']] }.each do |(author, *), group|
+      DCR::LiveCLI.ask_others(path, group, author, key: key)
     end
   end
 
@@ -674,6 +694,7 @@ module ReviewSeries
   # Comments the agent posted to the open page are kept; one with the same id in the review wins.
   def finish(repo:, name:, review:, **_unused)
     path = directory(repo, name)
+    posted = nil
     saved = locked(path) do
       history = manifest(path)
       raise ArgumentError, 'Branch changed; use the original review checkout' unless history['branch'] == branch(repo)
@@ -709,6 +730,7 @@ module ReviewSeries
       summary = 'Full review ready: walkthrough explanations, findings and validation.'
       amend(path, history, snapshot, review, summary, {'summary' => summary, 'finding_states' => states}, was: payload.dig('review', 'history'))
     end
+    check_new_comments(path, review['comments'], posted)
     # The full review is ready: bring the open page forward, where it offers to show it.
     if ENV['DCR_FOCUS'] != '0' && File.file?(File.join(path, '.serve.json'))
       require_relative '../lib/dcr/focus'
