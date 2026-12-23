@@ -225,7 +225,7 @@
     const footer = footerOf(block);
     const resolve = footer?.querySelector(':scope > [data-resolve]');
     if (!resolve) return;
-    const want = tools.closure(threads[id])?.state === 'differ' && !resolved().includes(id) && !!comment && !comment.personal && online && !fixingId();
+    const want = tools.closure(threads[id])?.state === 'differ' && !resolved().includes(id) && !!comment && !comment.personal && online && !asked(id);
     const still = footer.querySelector(':scope > [data-dcr-still]');
     if (want && !still) resolve.insertAdjacentHTML('beforebegin', UI.Button({label: 'Fix this', variant: 'soft', size: resolve.classList.contains('btn-xs') ? 'xs' : 'sm', attrs: {'data-dcr-still': id, 'data-dcr-side': 'applies'}}));
     else if (!want) still?.remove();
@@ -245,7 +245,7 @@
     // Under a thread the status line only says what is still happening; an answer is shown, not announced.
     // What became of the comment once its code changed: each agent's word, and the reader's closing buttons.
     if (!ledger) stillButton(block, id, comment);
-    const outcome = tools.closureHTML(thread, {plain: ledger, resolved: resolved().includes(id), resolve: resolved().includes(id) ? null : id, still: !!comment && !comment.personal && online && !fixingId(), open: [...(openOpinions.get(id) || [])]});
+    const outcome = tools.closureHTML(thread, {plain: ledger, resolved: resolved().includes(id), resolve: resolved().includes(id) ? null : id, still: !!comment && !comment.personal && online && !asked(id), open: [...(openOpinions.get(id) || [])]});
     // Your review is one thread in time: the closing block sits where it was said, among the messages.
     const html = tools.messagesHTML(thread, {seen, agent: listener, me, closure: ledger ? outcome : ''});
     // Keyed on the messages, not their text: "2 min ago" changes by itself and must not redraw.
@@ -273,10 +273,9 @@
     } else if (!sent && !form.hidden && !form.dataset.mode) form.hidden = true;
     const change = form.querySelector('[data-dcr-change]');
     if (change) {
-      const busy = fixingId();
       set(change, 'hidden', !sent || !!form.dataset.mode || !changeOf(id));
-      set(change, 'disabled', !online || !!busy);
-      set(change, 'title', busy ? 'Your agent is changing the code for a comment. One at a time, so each shows as its own change.' : 'Have your agent make the change your message asks for, in your checkout. The next revision shows that change and nothing else.');
+      set(change, 'disabled', !online);
+      set(change, 'title', fixingId() ? 'Your agent is changing the code for a comment. This change waits its turn, so each shows as its own.' : 'Have your agent make the change your message asks for, in your checkout. The next revision shows that change and nothing else.');
     }
     block.classList.toggle('has-content', !!(html || status || opinions || !form.hidden));
     const slot = block.querySelector('.dcr-opinions-slot');
@@ -331,9 +330,10 @@
       const mode = writing ? form.dataset.mode || 'reply' : null;
       const narrow = !writing && (narrowCards.matches || (!sent && action?.kind === 'none'));
       const fixing = thread?.fix?.state === 'requested' || !!sending.get(id)?.fix;
-      const other = !fixing && fixingId();
-      // While its change runs, the control says so (Fixing…), whatever was said in the thread since.
-      const first = writing ? (mode === 'act' ? fix : act) : action?.act && (fixing || (!sent && action.kind !== 'answer')) ? fix : act;
+      const queued = !fixing && thread?.fix?.state === 'queued';
+      const other = !fixing && !queued && fixingId();
+      // While its change runs or waits, the control says so (Fixing…, Queued), whatever was said in the thread since.
+      const first = writing ? (mode === 'act' ? fix : act) : action?.act && (fixing || queued || (!sent && action.kind !== 'answer')) ? fix : act;
       if (narrow) { if (list.firstElementChild !== first) list.prepend(first); }
       else if (first.parentElement !== main) main.replaceChildren(first);
       const second = first === fix ? act : fix;
@@ -346,13 +346,13 @@
       act.classList.toggle('dcr-act-reply', sent && !writing);
       set(fix, 'hidden', !action?.act);
       const direct = !!action?.act && action.kind !== 'answer';
-      set(noted, 'hidden', !direct || fixing || writing);
+      set(noted, 'hidden', !direct || fixing || queued || writing);
       if (action?.act) {
-        paint(fix, fixing ? action.busy : action.act, first === fix && !narrow);
+        paint(fix, fixing ? action.busy : queued ? 'Queued' : action.act, first === fix && !narrow);
         if (direct) paint(noted, `${action.act.replace(' this', '')} with a note…`);
         [fix, noted].forEach(button => {
-          set(button, 'disabled', !online || fixing || !!other);
-          set(button, 'title', fixing ? 'Your agent is working on it. The next revision shows what it changed.' : other ? 'Your agent is changing the code for another comment. One at a time, so each shows as its own change.' : 'Have your agent change the code in your checkout. The next revision shows that change and nothing else.');
+          set(button, 'disabled', !online || fixing || queued);
+          set(button, 'title', fixing ? 'Your agent is working on it. The next revision shows what it changed.' : queued ? 'Your agent does this after the ones before it, so each shows as its own change. Resolve the comment to take it out.' : other ? 'Your agent is changing the code for another comment. This one waits its turn, so each shows as its own change.' : 'Have your agent change the code in your checkout. The next revision shows that change and nothing else.');
         });
       }
       // The first action is a quiet button, as Resolve beside it: it carries the agent's face, which a filled button drowns.
@@ -417,6 +417,9 @@
     return true;
   });
   const fixingId = () => [...sending].find(([, entry]) => entry.fix)?.[0] || Object.keys(threads).find(id => threads[id].fix?.state === 'requested' && Date.now() - Date.parse(threads[id].fix.at) < 3600000);
+  // Whether this comment's change is already asked for: on its way, running or waiting its turn.
+  const asked = id => !!sending.get(id)?.fix || ['requested', 'queued'].includes(threads[id]?.fix?.state);
+  const queuedCount = () => Object.keys(threads).filter(id => threads[id].fix?.state === 'queued' && !resolved().includes(id)).length;
   // The listening agent's mark, on the control that sends to it.
   const agentMark = () => listener ? UI.Avatar({agent: listener, size: 'sm'}) : ico('sparkles');
   // The control carries the agent's mark once, on its button; what is in its menu goes to the
@@ -442,7 +445,7 @@
   };
   // A comment the agents differ on, or one sent back to be fixed, is the reader's to close: it
   // stays with the current comments until then.
-  const undecided = id => (tools.closure(threads[id])?.state === 'differ' || threads[id]?.fix?.state === 'requested') && !resolved().includes(id);
+  const undecided = id => (tools.closure(threads[id])?.state === 'differ' || ['requested', 'queued'].includes(threads[id]?.fix?.state)) && !resolved().includes(id);
   const putAway = id => { const comment = comments().find(entry => entry.id === id); return !!comment?.outdated && !comment.personal && !undecided(id); };
   const decorate = () => {
     document.querySelectorAll('#content article.review-thread[data-thread-id]').forEach(card => {
@@ -1456,7 +1459,7 @@
       const text = working || state === 'resolved' || forPR || (state === 'draft' && online) || (model?.tone === 'done' && hasConversation(thread)) ? '' : model?.text || 'Not sent';
       const tone = model?.tone || 'off';
       // A narrow row says it in a few words; the whole sentence is its tooltip.
-      const short = !model ? text : {done: 'Replied', work: 'Agent is answering', wait: 'Sent', idle: thread?.delivery === 'delivered' ? 'No answer yet' : 'Sent · no agent listening'}[tone] || text;
+      const short = !model ? text : {done: 'Replied', work: 'Agent is answering', wait: thread?.fix?.state === 'queued' ? 'Queued' : 'Sent', idle: thread?.delivery === 'delivered' ? 'No answer yet' : 'Sent · no agent listening'}[tone] || text;
       const statusHTML = text ? `<span class="dcr-dot dcr-tone-${tone}" aria-hidden="true"></span>${tools.escape(short)}${model?.typing ? '<span class="dcr-typing" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}` : '';
       if (status.dataset.html !== statusHTML) { status.innerHTML = statusHTML; status.dataset.html = statusHTML; status.title = text; }
       let fresh = meta.querySelector('.dcr-new');
@@ -1863,7 +1866,8 @@
     const name = listener ? tools.agentInfo(listener).name : 'your agent';
     const answering = !fixing && model.tone === 'work' ? Object.keys(threads).find(id => threads[id].delivery === 'delivered') || '' : '';
     const posting = !fixing && sending.keys().next().value;
-    presence.dataset.working = fixing ? kind === 'apply' ? 'Applying 1 fix' : kind === 'fix' ? 'Fixing 1 comment' : 'Working on 1 change'
+    const more = fixing && queuedCount() ? `, ${queuedCount()} queued` : '';
+    presence.dataset.working = fixing ? `${kind === 'apply' ? 'Applying 1 fix' : kind === 'fix' ? 'Fixing 1 comment' : 'Working on 1 change'}${more}`
       : posting ? `Sending to ${name}` : model.tone === 'work' ? `${name[0].toUpperCase()}${name.slice(1)} is ${answering ? 'answering' : 'working'}` : '';
     presence.dataset.workingId = fixing || posting || answering;
     const face = `<span class="ui-presence">${UI.Avatar({agent: model.face, size: 'sm'})}${UI.PresenceDot(model.tone)}</span>`;
@@ -2167,6 +2171,9 @@
     newerButton.textContent = headline;
     newerButton.title = 'Open it. Your progress is kept.';
     newerButton.hidden = false;
+    // Already offered: the offer names the newest one, when another was saved since.
+    const offered = arrival.querySelector('[data-dcr-open-latest]') && arrival.querySelector('strong');
+    if (offered && offered.textContent !== headline) offered.textContent = headline;
     if (finishedAnnounced || /[?&]embed(?:[=&]|$)/.test(location.search)) return;
     finishedAnnounced = true;
     clearTimeout(arrivalTimer);

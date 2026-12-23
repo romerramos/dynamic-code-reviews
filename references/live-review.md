@@ -33,6 +33,10 @@ When the reviewer asks in words for an update, run the command; it then hands yo
 
 When you regroup with `series publish`, plan the groups for the change as it is now. New work that is its own outcome gets its own group; split, merge or rename groups the change has outgrown. The reviewer's progress follows the files. Reassess the whole change only when the reviewer asks for a full review again.
 
+## Fixes asked for from the page
+
+The reviewer can press Fix on several comments at once. `dcr wait` hands them over one at a time: make the change, `dcr sync`, reply, then `dcr wait` again for the next. The click is the reviewer's go-ahead for that change, whoever started this review. An agent that starts a review for someone else should not forbid the code changes the reviewer asks for from the page.
+
 ## Other commands
 
 - `dcr stop --repo <root> --name <series>` when the reviewer finishes. Exit code 143 from its tasks is expected. `--all` only when the user asks to close every review.

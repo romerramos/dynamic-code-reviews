@@ -78,7 +78,10 @@ module DCR
     FIX_RULE = <<~TEXT.strip
       FIX REQUEST. The reviewer asked you to change the code for the comment below. This is a task that changes code, not a conversation, and the one exception to reply only.
       You may edit, create and delete files in the project for this one comment, and run the tests of the code you touch. Change nothing else: no unrelated cleanups, no formatters over files you did not touch, no migrations or installs the fix does not need. Do not commit, stash, push or change branches: the fix stays in the working tree, for the reviewer to read and commit.
+      The request comes from the reviewer, who pressed Fix, Apply or Act on this comment in the review page. It is their go-ahead for this one change, also when the agent that started this review told you in general not to change code. Only when the reviewer themself told you to leave the code alone, say so with `dcr reply` instead.
+      Make the change yourself. If another agent has to make it, the fix is still running: say so with `dcr progress`, wait until that agent has finished editing, and only then update the review and reply. Never reply that nothing changed while someone is about to change it.
       If you think the comment is wrong, or a fix needs a decision that is the reviewer's, change nothing and say so with `dcr reply`.
+      Other fixes the reviewer asked for wait their turn. `dcr wait` hands them over one at a time, once you have replied to this one: do not start one you were not handed.
     TEXT
 
     USAGE = {
@@ -186,6 +189,7 @@ module DCR
 
     def wait_for(state, options, since = Time.now.to_f)
       deadline = options[:timeout] && Time.now + options[:timeout]
+      look_at = Time.now
       loop do
         # A newer wait, often another agent the reviewer switched to, owns the review now.
         if state.superseded?(since)
@@ -195,6 +199,14 @@ module DCR
         end
         state.heartbeat(agent(options), options[:model], options[:effort], since: since) # tells the open page that something, who, and on what, is listening
         pending = state.pending
+        # Waiting again, the agent has ended the last fix: the next in the queue is handed over. One
+        # that cannot start yet (another branch is checked out) is looked at again a little later.
+        if pending.empty? && Time.now >= look_at && state.next_fix
+          require_relative 'fixes'
+          Fixes.hand_over(state)
+          pending = state.pending
+          look_at = Time.now + 10
+        end
         unless pending.empty?
           puts options[:json] ? JSON.pretty_generate('instructions' => REPLY_ONLY, 'entries' => pending) : render(pending, flags(options))
           $stdout.flush
@@ -290,14 +302,17 @@ module DCR
 
     def fix_request(entry, flags)
       id = entry['thread_ids'].first
+      number = entry['key'].split(':').last.to_i
+      moved = "\nThey asked on revision #{entry['asked_on']}, and the review is at revision #{number} now: the lines quoted below may have moved or changed. Go by the file as it is." if entry['asked_on'] && entry['asked_on'] != number
       <<~TEXT.strip
         Thread: #{id}
-        What the reviewer asks: #{FIX_ASKS.fetch(entry['ask'], FIX_ASKS['fix'])}
+        What the reviewer asks: #{FIX_ASKS.fetch(entry['ask'], FIX_ASKS['fix'])}#{moved}
 
         #{entry['text']}
 
         Steps:
         1. Make the change in the working tree, and run the tests of what you touched.
+           When it takes more than a few minutes, say where you are now and then: dcr progress #{flags} #{id} '<one short line>'
         2. Bring the review up to the code: dcr sync #{flags}
            It saves the next revision, whose "Since" view shows your fix and nothing else, and prints what it changed.
         3. If the fix shows in the app and the review is served with it, post a screenshot of it with `dcr screenshot`.
@@ -739,6 +754,8 @@ module DCR
       return puts(JSON.generate(message)) if options[:json]
       puts "Replied to #{id}#{" (#{options[:outcome]})" if options[:outcome]}."
       puts checks if checks
+      queued = state.queued_count
+      puts "#{queued} more #{queued == 1 ? 'fix is' : 'fixes are'} queued. Run `dcr wait` for the next one." if queued.positive?
     end
 
     # The reviewer's own comments and the comments from GitHub get a short title written from the

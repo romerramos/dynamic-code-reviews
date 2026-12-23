@@ -219,7 +219,9 @@ globalThis.LiveTools = (() => {
   // agent is waiting for messages right now; undefined means the server cannot say.
   const BETWEEN_MS = 2 * 60 * 1000; // an agent that answered this recently is between messages, not gone
   const STALE_MS = 10 * 60 * 1000; // a handed-over message with no answer after this is probably dropped
-  const stale = (thread, now) => thread?.delivery === 'delivered' && thread.delivered_at && now - Date.parse(thread.delivered_at) > STALE_MS;
+  // What the agent last said it is doing on a fix (`dcr progress`), since it was asked for it.
+  const lastLine = thread => thread?.fix?.state === 'requested' ? [...(thread.progress || [])].reverse().find(line => Date.parse(line.at) >= Date.parse(thread.fix.at)) : null;
+  const stale = (thread, now) => thread?.delivery === 'delivered' && thread.delivered_at && now - Math.max(Date.parse(thread.delivered_at), Date.parse(lastLine(thread)?.at) || 0) > STALE_MS;
   // Agents asked for a second opinion time out long before this, so a wait this old lost its asker.
   const lostOpinion = (thread, now) => !!thread?.asked_at && now - Date.parse(thread.asked_at) > STALE_MS;
   // The second reviewer is still checking the comment: asked, and not yet answered in the
@@ -235,13 +237,15 @@ globalThis.LiveTools = (() => {
       // The list of who is still to answer says it, first (opinionsHTML); this is for where there is no list.
       return {tone: 'work', text: `${agentInfo(thread.adversary).name} is checking this comment`, typing: true, agent: thread.adversary, checking: true};
     }
+    // A fix that waits for the one before it. Why it cannot start, when something holds it back.
+    if (thread.delivery === 'sent' && thread.fix?.state === 'queued') return {tone: 'wait', text: thread.fix.held ? `Queued. ${thread.fix.held}` : listening === false ? 'Queued. No agent is listening yet; it starts when your agent is back.' : 'Queued. Your agent does it after the ones before it.'};
     if (thread.delivery === 'sent') {
       return listening === false
         ? {tone: 'idle', text: 'Sent. No agent is listening yet; it will answer when your agent picks it up.'}
         : {tone: 'wait', text: 'Sent. Your agent will pick it up in a moment.'};
     }
     if (stale(thread, now)) return {tone: 'idle', text: `Your agent received this ${relativeTime(thread.delivered_at, now)} and has not answered. It may have been interrupted; reply to nudge it.`};
-    if (thread.delivery === 'delivered') return {tone: 'work', text: thread.fix?.state === 'requested' ? 'Your agent is working on the fix' : 'Your agent is working on an answer', typing: true};
+    if (thread.delivery === 'delivered') return {tone: 'work', text: thread.fix?.state === 'requested' ? lastLine(thread)?.text || 'Your agent is working on the fix' : 'Your agent is working on an answer', typing: true};
     if (thread.delivery === 'answered') return {tone: 'done', text: `${last?.agent || listener ? agentInfo(last?.agent || listener).name : 'Your agent'} replied`, at: last?.at};
     return null;
   }

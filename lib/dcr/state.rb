@@ -362,7 +362,8 @@ module DCR
         end
         if outcome
           thread['outcome'] = {'verdict' => outcome, 'revision' => key.split(':').last.to_i, 'at' => message['at'], 'agent' => message['agent']}.compact
-          thread['fix']['state'] = 'done' if thread['fix']
+          # A queued fix another change dealt with is over; one that still applies keeps its place.
+          thread['fix'] = thread['fix'].slice('at').merge('state' => 'done') if thread['fix'] && !(thread['fix']['state'] == 'queued' && outcome == 'still-applies')
         elsif thread.dig('fix', 'state') == 'requested'
           # The agent answered without changing code (the comment is wrong, or the fix needs the
           # reviewer's decision): the fix is over, so it no longer holds the others back.
@@ -432,28 +433,78 @@ module DCR
       end
     end
     FIX_LAPSE = 3600 # seconds after which a fix nobody reported on no longer holds the others back
+    FIX_QUIET = 600 # seconds without a sign of the agent after which the page takes it as interrupted
 
     FIX_ASKS = %w[fix apply answer].freeze # fix what it says, apply what it suggests, act on the reader's answer to it
 
     # The reviewer pressed Fix this, Apply this or Act on this on a comment: the agent is handed
-    # the comment as a task that changes code. One at a time, so the next revision shows that
-    # change and nothing else. note: what the reviewer added, which joins the conversation.
-    def request_fix(key, id, text, ask: 'fix', note: nil)
+    # the comment as a task that changes code. One runs at a time, so the next revision shows that
+    # change and nothing else; asked while one runs (or others wait), it is queued, and `dcr wait`
+    # hands it over in its turn (Fixes.hand_over). Asking again for one already asked changes
+    # nothing but its words. note: what the reviewer added, which joins the conversation.
+    # thread['fix']['state']: queued, requested (running), done or declined.
+    # queue: it must wait its turn even if the one before ended meanwhile (the review was not
+    # brought to the code for it).
+    def request_fix(key, id, text, ask: 'fix', note: nil, queue: false)
       raise ArgumentError, "A fix asks for one of: #{FIX_ASKS.join(', ')}" unless FIX_ASKS.include?(ask)
       raise ArgumentError, 'Acting on a question needs your answer' if ask == 'answer' && note.to_s.strip.empty?
       update do |state|
-        busy = (state['threads'][key] || {}).find { |_, thread| thread.dig('fix', 'state') == 'requested' && Time.now - Time.parse(thread['fix']['at']) < FIX_LAPSE }
-        raise ArgumentError, "Your agent is still fixing another comment (#{busy.first}). One fix at a time, so each shows as its own change." if busy
+        running = running_fix(state, key)
         thread = thread(state, key, id)
-        thread.merge!('fix' => {'state' => 'requested', 'at' => Time.now.utc.iso8601}, 'delivery' => 'sent', 'live' => true)
-        thread.delete('outcome')
-        # What was said of the outcome it had is history now: it stays in the conversation, and
-        # no longer counts for the outcome the fix ends in.
-        thread['messages'].each { |message| message['about'] = 'earlier-outcome' if message['about'] == 'outcome' }
-        (thread['opinions'] || {}).each_value { |opinion| opinion['about'] = 'earlier-outcome' if opinion['about'] == 'outcome' }
         add_message(state, key, id, 'user', note) unless note.to_s.strip.empty?
-        enqueue(state, 'fix', key, [id], text.to_s, 'ask' => ask)
+        if running == id
+          enqueue(state, 'send', key, [id], "Follow-up in thread #{id}, on the fix you are making:\n\n#{note.strip}") unless note.to_s.strip.empty?
+          next thread['fix']
+        end
+        waiting = (state['threads'][key] || {}).values.filter_map { |other| other.dig('fix', 'place') if other.dig('fix', 'state') == 'queued' }
+        reopen(thread)
+        thread.merge!('delivery' => 'sent', 'live' => true)
+        if queue || running || queued_fixes(state, key).any?
+          place = (thread.dig('fix', 'place') if thread.dig('fix', 'state') == 'queued') || waiting.max.to_i + 1
+          thread['fix'] = {'state' => 'queued', 'at' => Time.now.utc.iso8601, 'place' => place, 'ask' => ask, 'text' => text.to_s, 'revision' => key.split(':').last.to_i}
+        else
+          thread['fix'] = {'state' => 'requested', 'at' => Time.now.utc.iso8601}
+          enqueue(state, 'fix', key, [id], text.to_s, 'ask' => ask)
+        end
+        thread['fix']
       end
+    end
+
+    # A fix is running or waiting in this review, so another one waits its turn.
+    def fixing?(key, state = read) = !running_fix(state, key).nil? || queued_fixes(state, key).any?
+
+    # The comment whose fix the agent took and is changing code for now, or nil. One nobody has
+    # said a word on for a while counts as interrupted, as the page says it.
+    def editing(key, state = read)
+      id = running_fix(state, key) or return
+      fix = state.dig('threads', key, id)
+      id if fix.dig('fix', 'taken_at') && Time.now - last_sign(fix) < FIX_QUIET
+    end
+
+    # [key, id] of the fix to hand over next: the first queued, when none is running.
+    def next_fix(state = read)
+      key = newest(state) or return
+      id = queued_fixes(state, key).first
+      [key, id] if id && !running_fix(state, key)
+    end
+
+    def queued_count(state = read) = (key = newest(state)) ? queued_fixes(state, key).length : 0
+
+    # The queued fix's turn: it goes to the agent as one asked for now.
+    def start_fix(key, id)
+      update do |state|
+        next unless queued_fixes(state, key).include?(id) && !running_fix(state, key)
+        thread = thread(state, key, id)
+        fix = thread['fix']
+        reopen(thread)
+        thread.merge!('fix' => {'state' => 'requested', 'at' => Time.now.utc.iso8601}, 'delivery' => 'sent', 'live' => true)
+        enqueue(state, 'fix', key, [id], fix['text'], {'ask' => fix['ask'], 'asked_on' => fix['revision']})
+      end
+    end
+
+    # Why a queued fix cannot start yet, for the page to say.
+    def hold_fix(key, id, reason)
+      update { |state| state.dig('threads', key, id, 'fix')&.store('held', reason) }
     end
 
     # --- second opinions on a comment -----------------------------------------------------
@@ -803,6 +854,7 @@ module DCR
             next unless thread && thread['delivery'] == 'sent'
             thread['delivery'] = 'delivered'
             thread['delivered_at'] = Time.now.utc.iso8601
+            thread['fix']['taken_at'] = thread['delivered_at'] if entry['kind'] == 'fix' && thread['fix']
           end
         end
         state['outbox'].select { |entry| entry['kind'] == 'preview' && entry['seq'] > state['acked'] && entry['seq'] <= through }.each do |entry|
@@ -815,6 +867,30 @@ module DCR
     end
 
     private
+
+    # The newest revision's key: what is asked of the agent goes on there.
+    def newest(state) = state['threads'].keys.max_by { |key| key.split(':').last.to_i }
+
+    def running_fix(state, key)
+      (state['threads'][key] || {}).find { |_, thread| thread.dig('fix', 'state') == 'requested' && Time.now - last_sign(thread) < FIX_LAPSE }&.first
+    end
+
+    # When the agent was last heard of on a thread's fix: asked, taken, or its last progress line.
+    def last_sign(thread) = Time.parse([thread.dig('fix', 'at'), thread.dig('fix', 'taken_at'), Array(thread['progress']).last&.fetch('at')].compact.max)
+
+    # In the order they were asked. One whose comment the reader has resolved is no longer wanted.
+    def queued_fixes(state, key)
+      settled = Array(state.dig('blobs', key, 'resolvedComments'))
+      (state['threads'][key] || {}).select { |id, thread| thread.dig('fix', 'state') == 'queued' && !settled.include?(id) }.sort_by { |_, thread| thread['fix']['place'] }.map(&:first)
+    end
+
+    # What was said of the outcome a comment had is history once a fix is asked for: it stays in
+    # the conversation, and no longer counts for the outcome the fix ends in.
+    def reopen(thread)
+      thread.delete('outcome')
+      thread['messages'].each { |message| message['about'] = 'earlier-outcome' if message['about'] == 'outcome' }
+      (thread['opinions'] || {}).each_value { |opinion| opinion['about'] = 'earlier-outcome' if opinion['about'] == 'outcome' }
+    end
 
     def enqueue(state, kind, key, thread_ids, text, extra = {})
       state['seq'] += 1

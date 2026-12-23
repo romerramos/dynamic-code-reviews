@@ -46,6 +46,7 @@ module DCR
         Titles.make(text, agent: agent)
       end
       @titling = {}
+      @code_lock = Mutex.new # one at a time: what brings the review to the code, and a fix asked for
     end
 
     attr_reader :state
@@ -97,8 +98,8 @@ module DCR
       when ['POST', '/api/closure'] then (input = json(body); [200, {'closed' => @state.closed(input['key'], input['id'].to_s, input['side'].to_s)}])
       when ['GET', '/api/screenshot'] then [200, screenshot(key, query['id'])]
       when ['GET', '/api/sync'] then (look_at_github; [200, stale])
-      when ['POST', '/api/sync'] then [200, sync(json(body))]
-      when ['POST', '/api/switch'] then [200, switch]
+      when ['POST', '/api/sync'] then (input = json(body); [200, @code_lock.synchronize { wait_for_fix; sync(input) }])
+      when ['POST', '/api/switch'] then [200, @code_lock.synchronize { wait_for_fix; switch }]
       when ['POST', '/api/risk-ranking'] then (@state.request_risk_ranking(json(body)['key']); [200, {'requested' => true}])
       when ['GET', '/api/adversaries'] then [200, adversaries]
       when ['GET', '/api/agents'] then [200, adversaries.merge('agents' => @catalog.call(query['fresh'] == '1'))]
@@ -524,28 +525,54 @@ module DCR
       true
     end
 
-    # Fix this, Apply this or Act on this on a comment: the agent is handed it as a task that changes code. The fix is to
-    # show as a revision of its own, so the review is first brought to the code as it is: a pull
-    # request's review goes on to follow the checkout, and what the checkout already changed is
-    # saved as its own revision. The reader asked for a change in their checkout; they are not
+    # Fix this, Apply this or Act on this on a comment: the agent is handed it as a task that
+    # changes code. The fix is to show as a revision of its own, so the review is first brought to
+    # the code as it is (Fixes.prepare); the reader asked for a change in their checkout and is not
     # asked again. A comment whose lines that update changed is outdated, and is not fixed.
+    # While a fix runs or waits, this one is queued instead, and nothing is updated: the checkout
+    # may hold half of the running one. Any number can be asked for at once.
     def fix(input)
-      require_relative '../../scripts/series'
-      moved = stale
-      raise ArgumentError, "This review is of #{manifest['branch']}, and another branch is checked out. Check it out again to change its code from here." if manifest['branch'] && manifest['repo'] && manifest['branch'] != ReviewSeries.branch(manifest['repo'])
-      raise ArgumentError, moved['unavailable'] if moved['unavailable']
-      key, id, behind = input['key'], input['id'].to_s, moved['changed'].to_i.positive?
-      raise ArgumentError, moved['warning'] if moved['warning'] && behind
-      said = {'followed' => moved['pinned'] == true}
-      if moved['pinned'] || behind
-        result = update_review(moved['pinned'] == true)
-        if result['status'] == 'updated'
-          said['revision'] = result['revision']
-          return said.merge('outdated' => true) if result['outdated_comments'].any? { |comment| comment['id'] == id }
-          key = result['key']
+      require_relative 'fixes'
+      @code_lock.synchronize do
+        key, id, said = current(input['key']), input['id'].to_s, {'followed' => false}
+        if (newest = newest_key(key))
+          # Asked on a page that still shows an earlier revision, such as the one before the last fix.
+          comment = comment_on(newest, id) or raise ArgumentError, 'This comment is not in the latest revision of the review. Open that one to have it changed.'
+          key = newest
+          said['revision'] = latest_revision
+          return said.merge('outdated' => true) if comment['outdated']
         end
+        queue = @state.fixing?(key)
+        unless queue
+          prepared = Fixes.prepare(@state, manifest)
+          said.merge!(prepared.slice('followed', 'revision'))
+          return said.merge('outdated' => true) if Array(prepared['outdated']).include?(id)
+          key = prepared['key'] || key
+        end
+        asked = @state.request_fix(key, id, input['text'].to_s, ask: input.fetch('ask', 'fix'), note: input['note'], queue: queue)
+        said.merge('entry' => asked.slice('state', 'at', 'place'))
       end
-      said.merge('entry' => @state.request_fix(key, id, input['text'].to_s, ask: input.fetch('ask', 'fix'), note: input['note']))
+    end
+
+    # The latest revision's key when the one given is of an earlier revision, else nil.
+    def newest_key(key)
+      last = manifest['revisions']&.max_by { |revision| revision['number'] } or return
+      newest = State.review_key(last['fingerprint'], manifest['name'], last['number'])
+      newest if newest != key && key.to_s.split(':').last.to_i < last['number']
+    end
+
+    def comment_on(key, id)
+      directory = File.dirname(@state.path)
+      review = ReviewSeries.latest(directory, manifest)['review']
+      (ReviewSeries.with_posted(directory, manifest, review) + Array(@state.read.dig('blobs', key, 'personalComments'))).find { |comment| comment['id'] == id }
+    end
+
+    # The checkout holds half of a fix while the agent makes it, so the review is not updated from
+    # it: the agent does that when the fix is done.
+    def wait_for_fix
+      last = manifest['revisions']&.max_by { |revision| revision['number'] } or return
+      busy = @state.editing(State.review_key(last['fingerprint'], manifest['name'], last['number']))
+      raise ArgumentError, 'Your agent is changing the code for a comment. The review updates by itself when it is done.' if busy
     end
 
     # The reader's Update: the next revision shows the code as it is, and the listening agent is
@@ -659,8 +686,23 @@ module DCR
       raise ArgumentError, 'Invalid review key' unless key.to_s.match?(State::KEY)
       state = @state.read
       key = @state.current(state, key) # a long poll that began before the revision moved
-      {'rev' => state['rev'], 'threads' => state['threads'][key] || {}, 'github' => (state['github'][key] || {}).merge('voice' => GitHubDraft.version(voice, emojis, own: own_pull?(key))), 'comments' => state['comments'][key] || [], 'screenshots' => Array(state['screenshots'][key]).map { |shot| shot.except('file') }, 'no_screenshots' => state['no_screenshots'][key], 'risk_ranking' => state['risk_rankings'][key], 'verdict' => state['verdicts'][key.split(':')[1].to_s],'previews' => preview_status(state['previews'][key]), 'latest_revision' => latest_revision, 'latest_save' => latest_save, 'listening' => @state.listening?, 'agent' => @state.listener, 'agent_model' => @state.listener_model,
+      {'rev' => state['rev'], 'threads' => threads(state, key), 'github' => (state['github'][key] || {}).merge('voice' => GitHubDraft.version(voice, emojis, own: own_pull?(key))), 'comments' => state['comments'][key] || [], 'screenshots' => Array(state['screenshots'][key]).map { |shot| shot.except('file') }, 'no_screenshots' => state['no_screenshots'][key], 'risk_ranking' => state['risk_rankings'][key], 'verdict' => state['verdicts'][key.split(':')[1].to_s],'previews' => preview_status(state['previews'][key]), 'latest_revision' => latest_revision, 'latest_save' => latest_save, 'listening' => @state.listening?, 'agent' => @state.listener, 'agent_model' => @state.listener_model,
        'pending' => state['outbox'].count { |entry| entry['seq'] > state['acked'] && entry['key'] == key }}
+    end
+
+    # The conversations a page shows. A fix is saved as a new revision and goes on there, so a page
+    # still open on an earlier one shows what became of its fixes from the latest, not where they
+    # stood when that revision was left.
+    def threads(state, key)
+      shown = state['threads'][key] || {}
+      latest = state['threads'][newest_key(key)] or return shown
+      shown.to_h do |id, thread|
+        now = latest[id]
+        next [id, thread] unless now && now['fix']
+        said = Array(thread['messages'])
+        news = Array(now['messages']).reject { |message| said.any? { |old| old['id'] == message['id'] } }
+        [id, now.merge('messages' => said + news)]
+      end
     end
 
     # The newest saved revision number, so an open page can offer it after the agent publishes one.

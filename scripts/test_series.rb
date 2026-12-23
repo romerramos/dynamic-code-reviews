@@ -1,6 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 ENV['DCR_FOCUS'] = '0' # never raise the reader's browser from a test
+require 'stringio'
 require_relative 'test_review'
 require_relative 'series'
 
@@ -802,10 +803,56 @@ module SeriesChecks
           assert(state.read.dig('threads', new_key, 'extra-note').values_at('delivery', 'live') == ['sent', true], 'Fix this did not reach the agent on the revision the update saved')
           asked = DCR::LiveCLI.render(state.pending.last(1), '--repo r --name s')
           assert(asked.start_with?('FIX REQUEST.') && asked.include?('Use a named constant.') && asked.include?('dcr sync --repo r --name s') && asked.include?("--outcome addressed extra-note") && asked.include?('STILL OPEN') && !asked.include?('REPLY ONLY') && asked.include?('No commits'), "dcr wait must hand over a fix as a task that changes code:\n#{asked}")
-          busy = fix.call('value-note')
-          assert(busy[0] == 400 && busy[1]['error'].include?('One fix at a time'), "A second fix started while one was running: #{busy}")
+          # Asked while that one runs, others queue: any number, close together, from any page of the
+          # review. Nothing is updated meanwhile, as the checkout may hold half of the running fix.
+          fix_of = ->(id) { state.read.dig('threads', new_key, id, 'fix') || {} }
+          handed = lambda do
+            before = $stdout
+            $stdout = StringIO.new
+            DCR::LiveCLI.wait(state, {dir: series, timeout: 1})
+            $stdout.string
+          ensure
+            $stdout = before
+          end
+          handed.call
+          File.write(File.join(root, 'other.rb'), "OTHER = 2\n")
+          answers = %w[value-note mine-kept].map { |id| Thread.new { fix.call(id) } }.map(&:value)
+          assert(answers.all? { |answer| answer[0] == 200 && answer[1].dig('entry', 'state') == 'queued' }, "Fixes asked for close together were not queued: #{answers}")
+          assert(ReviewSeries.manifest(series)['revisions'].length == 3, 'A half-made fix was saved as a revision')
+          first, second = %w[value-note mine-kept].sort_by { |id| fix_of.call(id)['place'] }
+          assert(fix.call(first)[0] == 200 && fix_of.call(first)['place'] == 1 && fix.call('extra-note')[1].dig('entry', 'state') == 'requested', 'Asking again moved a fix, or started one twice')
+          assert(handed.call.include?('Timed out'), 'A queued fix was handed over while another one runs')
+          update = api.call('POST', '/api/sync', -> { '{}' })
+          assert(update[0] == 400 && update[1]['error'].include?('is changing the code'), "Update saved a revision of a half-made fix: #{update}")
           outcome.call('extra-note', 'addressed')
           assert(state.read.dig('threads', new_key, 'extra-note', 'fix', 'state') == 'done', 'Saying what was done did not end the fix')
+          # Its turn: what the checkout has by then is saved first, as for a fix that starts at once.
+          given = handed.call
+          new_key = DCR::State.review_key(DynamicReviews.extract(File.join(series, 'current.html'))['snapshot']['fingerprint'], 'live', 4)
+          assert(given.include?("Thread: #{first}") && given.include?('FIX REQUEST.') && !given.include?("Thread: #{second}") && given.include?('They asked on revision 3, and the review is at revision 4 now'), "The next fix was not handed over alone, in its turn:\n#{given}")
+          assert(fix_of.call(first)['state'] == 'requested' && fix_of.call(second)['state'] == 'queued', 'The queue did not come along to the new revision')
+          # Asked from a page still on the revision before: it goes on in the latest one.
+          stale_page = api.call('POST', '/api/fix', -> { JSON.generate(key: new_key.sub(/[0-9a-f]{64}:live:4/, "#{ReviewSeries.manifest(series)['revisions'][2]['fingerprint']}:live:3"), id: 'extra-note', text: 'Again.') })
+          assert(stale_page[1].values_at('revision') == [4] && fix_of.call('extra-note')['state'] == 'queued', "A fix asked for on an earlier revision's page was lost there: #{stale_page}")
+          # The running fix dealt with a queued one; another is resolved by the reader. Neither is handed over.
+          outcome.call(second, 'addressed')
+          state.save_blob(new_key, state.read['blobs'][new_key].merge('resolvedComments' => ['extra-note']))
+          outcome.call(first, 'addressed')
+          assert(fix_of.call(second)['state'] == 'done' && handed.call.include?('Timed out'), 'A fix that is no longer wanted was handed over')
+          state.update { |saved| saved['blobs'][new_key]['resolvedComments'] = [] }
+          # Its own lines change before its turn: the agent first says what became of the comment.
+          File.write(File.join(root, 'extra.rb'), "EXTRA = 3\n")
+          given = handed.call
+          new_key = DCR::State.review_key(DynamicReviews.extract(File.join(series, 'current.html'))['snapshot']['fingerprint'], 'live', 5)
+          assert(given.include?('OUTDATED COMMENT extra-note') && !given.include?('FIX REQUEST.') && fix_of.call('extra-note')['state'] == 'queued', "A queued fix was handed over on code that had already changed:\n#{given}")
+          outcome.call('extra-note', 'addressed')
+          assert(fix_of.call('extra-note')['state'] == 'done' && handed.call.include?('Timed out'), 'A queued fix the new code already dealt with was handed over')
+          # A page still open on the revision they were asked on shows what became of them.
+          third = "dynamic-review:#{ReviewSeries.manifest(series)['revisions'][2]['fingerprint']}:live:3"
+          left_open = api.call('GET', "/api/state?key=#{third}", nil)[1]['threads']
+          assert(state.read.dig('threads', third, second, 'fix', 'state') == 'queued' && [first, second, 'extra-note'].all? { |id| left_open.dig(id, 'fix', 'state') == 'done' && left_open[id]['outcome'] }, "A page open on an earlier revision still shows its fixes as running: #{left_open.transform_values { |thread| thread['fix'] }}")
+          File.write(File.join(out, 'comment.json'), JSON.generate(mine.call('extra-again', 1).merge('hunk' => 'f1h1')))
+          DCR::LiveCLI.comment(state, {file: File.join(out, 'comment.json'), second_opinion: false}, series)
           # What is asked depends on the comment: a suggestion is applied, and a question is acted
           # on with the reader's answer, which joins the conversation.
           assert(fix.call('value-note', ask: 'answer')[0] == 400 && fix.call('value-note', ask: 'rewrite')[0] == 400, 'A question was acted on without an answer, or an unknown request was taken')
@@ -822,9 +869,10 @@ module SeriesChecks
           assert(both.include?('REPLY ONLY') && both.include?('FIX REQUEST.') && both.end_with?('Every other thread is reply only. No commits, no pushes.'), "A fix beside a conversation ends on the wrong reminder:\n#{both.lines.last}")
           # A comment whose own lines the checkout already changed is outdated by that update:
           # there is nothing left to fix as it was written, and the agent says what became of it.
+          state.agent_reply('value-note', 'No change.', key: new_key)
           File.write(File.join(root, 'extra.rb'), "EXTRA = 2\n")
-          gone = fix.call('extra-note')
-          assert(gone[0] == 200 && gone[1].values_at('revision', 'outdated', 'entry') == [4, true, nil] && state.read['threads'].select { |name, _| name.end_with?(':4') }.values.first.dig('extra-note', 'fix', 'state') == 'done', "A fix was asked for on code that had already changed: #{gone}")
+          gone = fix.call('extra-again')
+          assert(gone[0] == 200 && gone[1].values_at('revision', 'outdated', 'entry') == [6, true, nil], "A fix was asked for on code that had already changed: #{gone}")
         end
       end
     end
