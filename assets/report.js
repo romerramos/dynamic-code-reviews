@@ -1057,6 +1057,10 @@
       // The last update is an icon until it is chosen; chosen, its tab says its name, so the list never looks like the PR's.
       html += `<div class="nav-scopes" role="tablist" aria-label="Which changes to read">${tab('branch', scopeTitle('branch'), files.size)}${uncommittedView ? tab('uncommitted', 'Not committed', uncommittedView.files.length) : ''}${lastView ? `<button type="button" role="tab" class="nav-scope nav-scope-last" data-scope="last" aria-selected="${scope === 'last'}" aria-label="${escape(lastText)}" data-tip="${escape(lastText)}">${icon('history')}${scope === 'last' ? `Last update<small>${lastView.files.length}</small>` : ''}</button>` : ''}</div>${scope === 'last' ? `<p class="nav-scope-note">Only what revision ${escape(review.history.revision)} changed</p>` : ''}`;
     }
+    // File by file reads a file whole, once, so it is listed once, in the first step that has it, and a
+    // step whose files are all read earlier is not listed. The walkthrough lists every step's own.
+    const steps = focusMode ? layers.map(layer => ({...layer, items: layer.items.filter(item => focusOrder.some(entry => entry.layer === layer && entry.file === item.file))})).filter(step => step.items.length) : layers;
+    const stepComments = step => focusMode ? comments.filter(comment => step.items.some(item => hunkFiles.get(comment.hunk) === files.get(item.file))) : layerComments(step);
     // A file of that scope's diff: it opens there, with its own diff, and is marked reviewed as in its step.
     const diffLink = file => {
       const index = diff.files.indexOf(file);
@@ -1122,26 +1126,24 @@
     // Where to read next: the first step with files left. A theme may point at it.
     // How far a step is read: in a scope, only its files in that scope's diff count.
     const stepProgress = layer => diff ? ReviewTools.fileProgress(diffFiles(layer).map(file => file.path), state.viewedFiles) : progress(layer.items);
-    const nextLayer = layers.find(layer => { const done = stepProgress(layer); return done.total && done.viewed < done.total; });
+    const nextLayer = steps.find(layer => { const done = stepProgress(layer); return done.total && done.viewed < done.total; });
     // The first step to read, or the next: right whether you started or not. It marks one row, the
     // folded one that hides that step's files; once they show, their own checkboxes say what is left.
     const stepNext = '<span class="step-next">up next</span>';
     // A title in the list folds what is under it; only a file opens something. Where you are always
     // starts open: arriving at another step forgets the folds set on it and on its group.
     if (state.view !== navFoldView) {
-      const here = layers.find(layer => layer.id === state.view);
-      if (here) { delete navFolds[here.id]; delete navFolds[`group:${layers.find(layer => layer.group === here.group).id}`]; }
+      const here = steps.find(layer => layer.id === state.view);
+      if (here) { delete navFolds[here.id]; delete navFolds[`group:${steps.find(layer => layer.group === here.group).id}`]; }
       navFoldView = state.view;
     }
     // A theme says whether a group you are not in starts open or folded.
     const groupsStart = getComputedStyle(document.documentElement).getPropertyValue?.('--nav-groups').trim() || 'open';
     // Reading a file of the scope's diff: the step it is in is where you are.
     const holdsReading = layer => !!diff && state.view === diffKey && diffFiles(layer).includes(diff.files[sinceIndex]);
-    let shownGroups = 0;
     if (!query) review.groups.forEach(group => {
-      const matching = layers.filter(layer => layer.group === group && (!diff || diffFiles(layer).length));
+      const matching = steps.filter(layer => layer.group === group && (!diff || diffFiles(layer).length));
       if (!matching.length) return;
-      shownGroups += 1;
       // A single-step group needs one heading, not the same title twice.
       const startsHere = matching.includes(nextLayer);
       const groupKey = `group:${matching[0].id}`;
@@ -1151,7 +1153,7 @@
       if (!groupOpen) { html += `<ul id="nav-steps-${matching[0].id}" hidden></ul></section>`; return; }
       html += `<ul id="nav-steps-${matching[0].id}" class="menu">`;
       matching.forEach(layer => {
-        const count = layerComments(layer).length;
+        const count = stepComments(layer).length;
         const completed = stepProgress(layer);
         const pairs = components(layer);
         const ordered = ReviewTools.layerFiles(layer, files);
@@ -1186,7 +1188,7 @@
         // Read file by file a step has no page of its own, so its title only folds its files. In the
         // walkthrough the step is a page, and its title opens it.
         const expanded = navFolds[layer.id] ?? (state.view === layer.id || holdsReading(layer));
-        html += `<li><button ${focusMode || diff ? `data-nav-fold="${layer.id}" ` : ''}data-view="${layer.id}" aria-current="${state.view === layer.id ? 'page' : 'false'}" aria-expanded="${expanded}" aria-controls="nav-files-${layer.id}"><span class="step-number">${completed.total && completed.viewed === completed.total ? icon('check') : layers.indexOf(layer) + 1}</span><span class="step-body"><strong>${stepTitle(titleWithoutNumber(group.layers.length === 1 ? group.title : layer.title), completed.total && completed.viewed === completed.total)}${layer === nextLayer && !expanded ? stepNext : ''}</strong><small>${progressText(completed)}${count ? ` · ${count} comments` : ''}</small></span></button>${expanded ? `<ul id="nav-files-${layer.id}" class="nav-files${stops ? ' nav-stops' : ''}">${stops || links + tests}</ul>` : `<ul id="nav-files-${layer.id}" hidden></ul>`}</li>`;
+        html += `<li><button ${focusMode || diff ? `data-nav-fold="${layer.id}" ` : ''}data-view="${layer.id}" aria-current="${state.view === layer.id ? 'page' : 'false'}" aria-expanded="${expanded}" aria-controls="nav-files-${layer.id}"><span class="step-number">${completed.total && completed.viewed === completed.total ? icon('check') : steps.indexOf(layer) + 1}</span><span class="step-body"><strong>${stepTitle(titleWithoutNumber(group.layers.length === 1 ? group.title : layer.title), completed.total && completed.viewed === completed.total)}${layer === nextLayer && !expanded ? stepNext : ''}</strong><small>${progressText(completed)}${count ? ` · ${count} comments` : ''}</small></span></button>${expanded ? `<ul id="nav-files-${layer.id}" class="nav-files${stops ? ' nav-stops' : ''}">${stops || links + tests}</ul>` : `<ul id="nav-files-${layer.id}" hidden></ul>`}</li>`;
       });
       html += '</ul></section>';
     });
@@ -1195,7 +1197,7 @@
       const placed = new Set(layers.flatMap(diffFiles));
       const rest = diff.files.filter(file => !placed.has(file));
       if (rest.length) html += `<section class="nav-section"><h3 class="nav-group-title">${rest.every(file => file.state === 'left') ? 'No longer in the change' : 'Outside the walkthrough'}</h3><ul class="nav-files">${rest.map(diffLink).join('')}</ul></section>`;
-      const others = review.groups.length - shownGroups;
+      const others = review.groups.filter(group => !layers.some(layer => layer.group === group && diffFiles(layer).length)).length;
       if (scope === 'last' && others > 0) html += `<p class="nav-scope-note nav-scope-rest">Nothing changed in the other ${others === 1 ? 'group' : `${others} groups`}.</p>`;
     }
     $('navigation').innerHTML = html;

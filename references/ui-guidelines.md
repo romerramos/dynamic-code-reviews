@@ -35,7 +35,7 @@ Read this only when changing the review page itself. A normal review authors JSO
 
 ## Reading the diff
 
-- **File by file** (default, with Unified) is one file at a time in the sidebar's exact order: steps' code first, then a quiet Tests divider. **Walkthrough** keeps the steps. Both use the same groups; never add a second classification. Reading mode is a stored preference, separate from where you are.
+- **File by file** (default, with Unified) is one file at a time in the sidebar's exact order: steps' code first, then a quiet Tests divider. A file in several steps is listed once, in the first, and a step left without files is not listed. **Walkthrough** keeps the steps, each with its own part of the file. Both use the same groups; never add a second classification. Reading mode is a stored preference, separate from where you are.
 - File by file shows the full captured source with the diff coloured. When full source is missing, label the hunk-only fallback honestly. A historical snapshot never reads today's files.
 - A walkthrough step reads as a guide: its summary, why its files belong together, What to check, then each note as a numbered stop on its code. Lines between notes collapse to one quiet row. It ends with files reviewed, Back, and Next step by name.
 - The file header has two rows: breadcrumb with the changed-section stepper, then path (selectable, copy), component tabs, preview chip, Viewed, Next file. Viewed never advances by itself.

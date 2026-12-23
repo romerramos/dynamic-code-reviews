@@ -394,6 +394,34 @@ console.log('PASS a report opens on Overview the first time, resumes the step an
   console.log('PASS the Overview lists every screenshot and recording under Evidence, after Your comments, each opening the viewer');
 }
 
+// A file with changes in two steps is read whole, once, in file by file: the list has it once, in the
+// first of them, and leaves out a step with nothing else. The walkthrough lists it in both.
+{
+  const item = file => ({file, summaries:{}});
+  const groups = [{title:'Send a message', layers:[
+    {title:'Write it', items:[item('f0'), item('f2')]},
+    {title:'Check it', items:[item('f2')]},
+    {title:'Show it', items:[item('f0'), item('f1')]}]}];
+  get('data').textContent = JSON.stringify({...data, review:{...data.review, groups}});
+  const listIn = mode => {
+    sandbox.location.hash = '';
+    sandbox.localStorage.getItem = key => key === 'dynamic-review:reading-mode' ? mode : null;
+    vm.runInContext(source.replace(/  render\(\);\n\}\)\(\);\s*$/, '  globalThis.sharedTest = {select, renderNavigation, navFolds};\n})();'), sandbox);
+    sandbox.sharedTest.select('g0l0');
+    ['g0l1', 'g0l2'].forEach(step => { sandbox.sharedTest.navFolds[step] = true; });
+    sandbox.sharedTest.renderNavigation();
+    const list = get('navigation').innerHTML;
+    return {list, files:[...list.matchAll(/data-file-link="(\w+)" data-file-layer="(\w+)"/g)].map(match => `${match[2]} ${match[1]}`)};
+  };
+  const once = listIn(null);
+  assert.deepEqual(once.files, ['g0l0 f0', 'g0l0 f2', 'g0l2 f1'], 'File by file lists a file once, and keeps a template whose Ruby is in an earlier step');
+  assert(!once.list.includes('Check it') && once.list.includes('Show it'), 'A step with nothing else to read is not listed');
+  assert(once.list.includes('0 of 1 files reviewed'), 'A step counts only the files it lists');
+  const walked = listIn('walkthrough');
+  assert(walked.list.includes('Check it') && walked.files.includes('g0l0 f2') && walked.files.includes('g0l1 f2'), 'The walkthrough lists a file in every step that has part of it');
+  console.log('PASS file by file lists a file of several steps once, and the walkthrough in each');
+}
+
 // Since revision reads like file by file: one file at a time, whole, with no range headings to
 // work out, and the sidebar lists its files under it.
 {
