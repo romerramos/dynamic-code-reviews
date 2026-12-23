@@ -656,6 +656,8 @@ module ReviewSeries
       append(path, history, snapshot, review, {'summary' => summary, 'groups' => {}, 'files' => [], 'finding_states' => states})
     end
     check_new_comments(path, payload.dig('review', 'comments')) unless report
+    history = manifest(path)
+    warn 'This review does not say which pull request it is (comparison.pr_url), so it cannot be updated from it or published to it. Link it with `dcr sync --switch-to-pull-request`.' if unlinked?(history, latest(path, history))
     saved
   end
 
@@ -920,15 +922,23 @@ module ReviewSeries
   # one when the code is the same), and goes on showing the checkout when that has more, as a
   # pull request's review that follows the checkout does. Comments, conversations and progress go
   # with it, as in any update. pull: the branch's pull request, fetched (GitHub#branch_pull).
+  # A pull request's review saved without its address (unlinked?) is given it the same way: what it
+  # is compared with stays, and it shows the checkout only if it already did.
   def switch(repo:, name:, pull:, **_unused)
     path = directory(repo, name)
     was = nil
+    follows = true
     pushed = locked(path) do
       history = manifest(path)
       was = JSON.pretty_generate(history)
-      raise ArgumentError, 'This review already follows its pull request' if history['origin_mode'] == 'pr'
+      linking = unlinked?(history, latest(path, history))
+      raise ArgumentError, 'This review already follows its pull request' if history['origin_mode'] == 'pr' && !linking
       raise ArgumentError, 'Branch changed; choose the correct series or start a new one' unless history['branch'] == branch(repo)
       head, base = pull.values_at('head', 'base').map { |sha| DynamicReviews.sha(repo, sha) }
+      if linking
+        follows = history['follows'] == 'checkout'
+        next head
+      end
       # pinned_head: what the pull request is compared with, not the checkout it showed so far,
       # which may be ahead of it.
       history.merge!('origin_mode' => 'pr', 'base' => DynamicReviews.git(repo, 'merge-base', base, head).strip, 'pinned_head' => head)
@@ -949,7 +959,7 @@ module ReviewSeries
       atomic_write(File.join(path, 'manifest.json'), JSON.pretty_generate(history))
     end
     # The checkout has more than the pull request: it goes on being what the review shows.
-    ahead = stale(repo: repo, name: name)['changed'].positive?
+    ahead = follows && stale(repo: repo, name: name)['changed'].positive?
     if ahead
       result = sync(repo: repo, name: name, follow: true).merge('pull_request' => result)
       result['summary'] = "This review is pull request ##{pull['number']}'s now. It goes on showing your checkout, which differs from the pull request in #{count(result['files'].length, 'file')}: GitHub takes comments on the others."
@@ -982,6 +992,12 @@ module ReviewSeries
     out.join("\n\n")
   end
 
+  # A pull request's review that does not say which one it is (its comparison came without
+  # pr_url), so nothing can be asked of GitHub about it until it is linked (switch).
+  def unlinked?(history, payload)
+    history['origin_mode'] == 'pr' && payload.dig('review', 'comparison', 'pr_url').to_s.empty?
+  end
+
   # Whether the code moved on since the latest revision, for a page that offers to update itself.
   def stale(repo:, name:, **_unused)
     path = directory(repo, name)
@@ -1006,6 +1022,7 @@ module ReviewSeries
     # pinned: it shows the pull request's head, and the reader has not chosen the checkout yet.
     result['pinned'] = true if pr && history['follows'] != 'checkout'
     result['pr'] = true if pr
+    result['unlinked'] = true if unlinked?(history, previous)
     result['warning'] = rebased(repo, history, previous) if pr
     result.compact
   end

@@ -426,7 +426,7 @@ module DCR
       rescue ArgumentError, KeyError => error
         return {'done' => false, 'kind' => 'error', 'text' => error.message}
       end
-      unless moved['pr']
+      unless moved['pr'] && !moved['unlinked']
         pull = branch_pull(wait: 6)['pull']
         return pull ? {'done' => false, 'kind' => 'switch', 'pull' => pull, 'text' => "Switch the review to pull request ##{pull['number']}."}
                     : {'done' => false, 'kind' => 'open', 'text' => 'Push your branch and open a pull request on GitHub.'}
@@ -447,7 +447,10 @@ module DCR
     def stale
       require_relative '../../scripts/series'
       result = ReviewSeries.stale(repo: manifest.fetch('repo'), name: manifest.fetch('name'))
-      result['pr'] ? result.merge(remote_status(wait: 6)) : result.merge(branch_pull(wait: 6))
+      return result.merge(remote_status(wait: 6)) if result['pr'] && !result['unlinked']
+      # One that does not say which pull request it is, is offered its branch's, as a checkout's is.
+      found = branch_pull(wait: 6)
+      (found['pull'] ? result.except('pr') : result).merge(found)
     rescue ArgumentError, KeyError => error
       {'unavailable' => error.message}
     end

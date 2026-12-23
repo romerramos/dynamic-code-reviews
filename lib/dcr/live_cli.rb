@@ -550,7 +550,9 @@ module DCR
     def sync(options, directory)
       require_relative '../../scripts/series'
       history = ReviewSeries.manifest(directory)
-      return switch(history, directory, options) if options[:switch]
+      # Asked to update from a pull request the review does not name yet: linking it does both.
+      unlinked = options[:pull_request] && ReviewSeries.unlinked?(history, ReviewSeries.latest(directory, history))
+      return switch(history, directory, options) if options[:switch] || unlinked
       pull = {}
       if options[:pull_request]
         require_relative 'github'

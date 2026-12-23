@@ -308,6 +308,50 @@ module SeriesChecks
         end
       end
     end
+    checks['a pull request review saved without its address is offered its pull request, and linked to it'] = lambda do
+      require 'stringio'
+      require_relative '../lib/dcr/live_api'
+      ReviewChecks.fixture do |root, first|
+        Dir.mktmpdir('review-unlinked-') do |out|
+          DynamicReviews.git(root, 'branch', 'main', first) unless DynamicReviews.git(root, 'branch', '--show-current').strip == 'main'
+          DynamicReviews.git(root, 'checkout', '-q', '-b', 'feat/value')
+          DynamicReviews.git(root, 'remote', 'add', 'origin', 'git@github.com:acme/app.git')
+          report = initial(root)
+          DynamicReviews.git(root, 'add', 'sample.rb')
+          second = DynamicReviews.git(root, 'commit-tree', DynamicReviews.git(root, 'write-tree').strip, '-p', first, '-m', 'test: push the change').strip
+          DynamicReviews.git(root, 'update-ref', 'HEAD', second)
+          original = DynamicReviews.extract(report)
+          snapshot = DynamicReviews.collect(repo: root, mode: 'pr', base: first, head: second)
+          # The agent named the branches and left the address out.
+          report = DynamicReviews.render(snapshot: snapshot, name: 'bare', review: original['review'].merge('comparison' => {'base' => first, 'head' => second, 'base_label' => 'main', 'head_label' => 'feat/value'}))
+          said = StringIO.new
+          $stderr = said
+          ReviewSeries.start(repo: root, name: 'bare', report: report)
+          $stderr = STDERR
+          assert(said.string.include?('does not say which pull request it is'), 'The agent was not told that the pull request is missing')
+          series = File.join(root, '.reviews/bare')
+          gh = File.join(out, 'gh')
+          File.write(gh, "#!/bin/sh\ncat #{File.join(out, 'pulls.json')}\n")
+          File.chmod(0o755, gh)
+          pull = {'number' => 7, 'html_url' => 'https://github.com/acme/app/pull/7', 'title' => 'Keep the value', 'head' => {'sha' => second, 'ref' => 'feat/value'}, 'base' => {'sha' => first, 'ref' => 'main'}}
+          File.write(File.join(out, 'pulls.json'), JSON.generate([pull]))
+          api = -> { DCR::LiveAPI.new(series, github: DCR::GitHub.new(series, gh: gh)) }
+          key = DCR::State.review_key(DynamicReviews.extract(File.join(series, 'current.html'))['snapshot']['fingerprint'], 'bare', 1)
+          assert(api.call.send(:code_check, key, false).values_at('done', 'kind') == [false, 'switch'], 'Publish did not offer the pull request')
+          offered = api.call.call('GET', '/api/sync', nil)[1]
+          assert(!offered['pr'] && offered.dig('pull', 'number') == 7, "Update did not offer the pull request: #{offered}")
+          # Work in the checkout that is not pushed stays out: this review never followed it.
+          File.write(File.join(root, 'extra.rb'), "EXTRA = 1\n")
+          linked = api.call.call('POST', '/api/switch', -> { '{}' })
+          assert(linked[0] == 200 && linked[1].values_at('status', 'revision', 'followed') == ['updated', 1, false], "The review was not linked in place: #{linked}")
+          saved = DynamicReviews.extract(File.join(series, 'current.html'))
+          assert(saved['review']['comparison'].values_at('pr_url', 'pr_number', 'head') == ['https://github.com/acme/app/pull/7', 7, second] && !ReviewSeries.manifest(series).key?('follows'), "The review does not name its pull request: #{saved['review']['comparison']}")
+          assert(!ReviewSeries.stale(repo: root, name: 'bare').key?('unlinked'), 'A linked review still reads as unlinked')
+          target = DCR::GitHub.new(series).send(:target, DCR::State.review_key(saved['snapshot']['fingerprint'], 'bare', 1))
+          assert(target.values_at(:number, :commit, :unpushed) == [7, second, []], 'GitHub does not take the review on the pull request')
+        end
+      end
+    end
     checks['a pull request review follows the checkout only once its reviewer says so, and returns to the verified head'] = lambda do
       require_relative '../lib/dcr/github'
       ReviewChecks.fixture do |root, first|
