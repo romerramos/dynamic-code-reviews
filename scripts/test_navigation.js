@@ -45,7 +45,7 @@ const sandbox = {
   cancelAnimationFrame(){}, requestAnimationFrame(){return 1;},
   ReviewTools:globalThis.ReviewTools,
   Prism:{languages:{}},
-  document:{getElementById:get,querySelector:selector=>selector.includes('f2') ? plainCard : pairedCard,querySelectorAll:()=>[],createElement:()=>node('inline evidence'),body:node('body'),documentElement:node('html'),
+  document:{getElementById:get,querySelector:selector=>selector === '.review-area' ? node('review area') : selector.includes('f2') ? plainCard : pairedCard,querySelectorAll:()=>[],createElement:()=>node('inline evidence'),body:node('body'),documentElement:node('html'),
     addEventListener(type,fn){(listeners[type] ||= []).push(fn);}},
   window:{ReviewIcons:{},addEventListener(){}},
   localStorage:{getItem:key=>key === 'dynamic-review:reading-mode' ? 'walkthrough' : null,setItem:(key,value)=>{stored=JSON.parse(value);}},
@@ -223,7 +223,7 @@ assert.equal((multipleBlocks.match(/code-row change-anchor/g)||[]).length,2, 'Se
 
 // Overview and All changes are destinations, not changes to the reading preference.
 content.querySelectorAll = () => [];
-sandbox.document.querySelector = () => null;
+sandbox.document.querySelector = selector => selector === '.review-area' ? node('review area') : null;
 sandbox.focusTest.select('files');
 assert.equal(sandbox.focusTest.selectedReadingMode(), true);
 assert.equal(sandbox.focusTest.fileReadingActive(), false);
